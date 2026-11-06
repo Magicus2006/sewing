@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Главная{% endblock %}
+{% block body %}
+<header class="topbar">
+  <strong>{{ user.full_name }}</strong>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Выйти</button></form>
+</header>
+<main>
+  <h1>{{ user.get_role_display }}</h1>
+
+  <div class="scope">
+    {% if user.is_admin_role %}
+      <p>Вы видите все цеха и бригады.</p>
+    {% elif user.is_chief %}
+      <p>Ваш цех: <strong>{{ user.workshop }}</strong>.</p>
+    {% elif user.is_master %}
+      <p>Ваша бригада: <strong>{{ user.brigade }}</strong>.</p>
+    {% else %}
+      <p>Ваши бригады: {% for b in brigades %}<strong>{{ b.name }}</strong>{% if not forloop.last %}, {% endif %}{% empty %}пока не назначены{% endfor %}.</p>
+    {% endif %}
+  </div>
+
+  {% if not user.is_seamstress %}
+  <div class="facts">
+    <div><b>{{ seamstress_count }}</b> швей</div>
+    <div><b>{{ order_count }}</b> заказов</div>
+  </div>
+  {% endif %}
+
+  <h2>Разделы</h2>
+  <ul class="menu">
+    {% if user.is_admin_role %}<li><a href="/admin/">Администрирование <small>цеха, бригады, пользователи, заказы</small></a></li>{% endif %}
+    {% if user.is_seamstress %}
+      <li><span>Моя выработка <small>следующий этап</small></span></li>
+      <li><span>Мои деньги <small>следующий этап</small></span></li>
+    {% else %}
+      <li><span>Журнал выработки <small>следующий этап</small></span></li>
+      <li><span>Ведомость и выплаты <small>следующий этап</small></span></li>
+    {% endif %}
+  </ul>
+</main>
+{% endblock %}

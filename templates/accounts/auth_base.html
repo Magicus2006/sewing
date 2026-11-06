@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% load static %}
+{% block body %}
+<div class="auth">
+  <img class="mark" src="{% static 'icon.svg' %}" alt="">
+  {% block auth %}{% endblock %}
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "accounts/auth_base.html" %}
+{% block title %}Вход по PIN{% endblock %}
+{% block auth %}
+<h1>{{ user_name }}</h1>
+<p class="muted">Введите PIN.</p>
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  <label for="pin">PIN</label>
+  <input id="pin" class="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" required autofocus>
+  <button class="btn" type="submit">Войти</button>
+</form>
+<a class="alt" href="{% url 'login_password' %}">Забыли PIN или другой пользователь</a>
+{% endblock %}

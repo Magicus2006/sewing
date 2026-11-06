@@ -1,0 +1,15 @@
+{% extends "accounts/auth_base.html" %}
+{% block title %}Задайте PIN{% endblock %}
+{% block auth %}
+<h1>Задайте PIN, {{ user_name }}</h1>
+<p class="muted">4–6 цифр. На этом устройстве вы будете входить только по PIN.</p>
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  <label for="pin">PIN</label>
+  <input id="pin" class="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" required autofocus>
+  <label for="pin2">Повторите PIN</label>
+  <input id="pin2" class="pin" name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" required>
+  <button class="btn" type="submit">Сохранить PIN</button>
+</form>
+{% endblock %}

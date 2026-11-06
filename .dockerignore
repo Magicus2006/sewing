@@ -1,0 +1,7 @@
+.env
+db.sqlite3
+.cache
+staticfiles
+.git
+__pycache__
+.pytest_cache
