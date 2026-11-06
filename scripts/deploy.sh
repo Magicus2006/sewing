@@ -8,7 +8,9 @@
 #   sudo -E bash deploy.sh --domain shveya.example.com --email you@example.com \
 #     --admin-phone 79001234567 --admin-name "Иван Петров"
 #
-# Обновление: тот же запуск ещё раз (git pull, пересборка, миграции). Скрипт можно запускать повторно.
+# Если nginx на сервере уже работает, скрипт его не переустанавливает, не трогает ваши
+# сайты и добавляет только отдельный сайт для вашего домена.
+# Обновление: тот же запуск ещё раз (git pull, пересборка, миграции).
 set -euo pipefail
 
 REPO="Magicus2006/sewing"
@@ -19,18 +21,24 @@ EMAIL=""
 TZ_NAME="Europe/Moscow"
 ADMIN_PHONE=""
 ADMIN_NAME="Администратор"
-FIREWALL=1
+PORT=8000
+FIREWALL=0
+USE_CERTBOT=1
+TOUCH_NGINX=1
 
 usage() {
   cat <<USAGE
 Параметры:
-  --domain ДОМЕН        домен сайта; без него сайт откроется по http по IP-адресу
+  --domain ДОМЕН        домен сайта
   --email АДРЕС         почта для сертификата Let's Encrypt (нужна вместе с --domain)
   --timezone ЗОНА       часовой пояс цеха, по умолчанию Europe/Moscow
   --admin-phone ТЕЛЕФОН телефон первого администратора (цифры)
   --admin-name ИМЯ      имя первого администратора
+  --port ПОРТ           локальный порт приложения, по умолчанию 8000 (слушает только 127.0.0.1)
   --branch ВЕТКА        ветка репозитория, по умолчанию main
-  --no-firewall         не настраивать ufw (если SSH не на стандартном порту)
+  --skip-nginx          не трогать nginx вообще: скрипт напечатает блок для вашей конфигурации
+  --no-certbot          не выпускать сертификат (у вас свой способ получения HTTPS)
+  --firewall            настроить ufw (по умолчанию не трогаем фаервол)
 Переменные окружения:
   GITHUB_TOKEN          токен для приватного репозитория (в настройках git не сохраняется)
   ADMIN_PASSWORD        пароль первого администратора (если не задан, спросим в терминале)
@@ -44,8 +52,11 @@ while [ $# -gt 0 ]; do
     --timezone) TZ_NAME="${2:-}"; shift 2 ;;
     --admin-phone) ADMIN_PHONE="${2:-}"; shift 2 ;;
     --admin-name) ADMIN_NAME="${2:-}"; shift 2 ;;
+    --port) PORT="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
-    --no-firewall) FIREWALL=0; shift ;;
+    --skip-nginx) TOUCH_NGINX=0; shift ;;
+    --no-certbot) USE_CERTBOT=0; shift ;;
+    --firewall) FIREWALL=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Неизвестный параметр: $1" >&2; usage; exit 1 ;;
   esac
@@ -61,7 +72,10 @@ case "${ID:-}" in
   ubuntu|debian) ;;
   *) die "поддерживаются только Ubuntu и Debian (найдено: ${ID:-неизвестно})" ;;
 esac
-if [ -n "$DOMAIN" ] && [ -z "$EMAIL" ]; then die "для --domain укажите --email"; fi
+case "$PORT" in ''|*[!0-9]*) die "порт должен быть числом" ;; esac
+if [ -n "$DOMAIN" ] && [ "$USE_CERTBOT" -eq 1 ] && [ "$TOUCH_NGINX" -eq 1 ] && [ -z "$EMAIL" ]; then
+  die "для --domain укажите --email (или добавьте --no-certbot)"
+fi
 
 # --- git с токеном: токен передаётся заголовком и нигде не сохраняется ---
 git_auth() {
@@ -85,17 +99,50 @@ set_env() { # set_env КЛЮЧ ЗНАЧЕНИЕ — заменить или до
 
 gen_secret() { openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | cut -c1-"${1:-48}"; }
 
-# --- 1. пакеты ---
-log "Устанавливаю пакеты"
+nginx_block() {
+  cat <<NGINX
+server {
+    listen 80;
+    server_name ${DOMAIN:-_};
+
+    client_max_body_size 10m;
+
+    location / {
+        proxy_pass http://127.0.0.1:${PORT};
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+NGINX
+}
+
+# --- 1. пакеты (ставим только то, чего нет) ---
+log "Проверяю пакеты"
 export DEBIAN_FRONTEND=noninteractive
+PKGS=()
+for tool in curl git openssl; do command -v "$tool" >/dev/null 2>&1 || PKGS+=("$tool"); done
+PKGS+=(ca-certificates)
+NGINX_FRESH=0
+if [ "$TOUCH_NGINX" -eq 1 ] && ! command -v nginx >/dev/null 2>&1; then PKGS+=(nginx); NGINX_FRESH=1; fi
+if [ "$TOUCH_NGINX" -eq 1 ] && [ -n "$DOMAIN" ] && [ "$USE_CERTBOT" -eq 1 ] && ! command -v certbot >/dev/null 2>&1; then
+  PKGS+=(certbot python3-certbot-nginx)
+fi
+if [ "$FIREWALL" -eq 1 ] && ! command -v ufw >/dev/null 2>&1; then PKGS+=(ufw); fi
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl git openssl nginx certbot python3-certbot-nginx ufw >/dev/null
+apt-get install -y -qq "${PKGS[@]}" >/dev/null
 if ! command -v docker >/dev/null 2>&1; then
   log "Устанавливаю Docker"
   curl -fsSL https://get.docker.com | sh
 fi
 docker compose version >/dev/null 2>&1 || die "не найден плагин docker compose. Установите docker-compose-plugin и повторите запуск."
 systemctl enable --now docker >/dev/null 2>&1 || true
+
+# порт приложения не должен быть занят чужим процессом
+if [ ! -d "$APP_DIR/.git" ] && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PORT}\$"; then
+  die "порт ${PORT} уже занят. Выберите другой: --port 8100"
+fi
 
 # --- 2. код ---
 if [ -d "$APP_DIR/.git" ]; then
@@ -110,7 +157,6 @@ else
   git_auth clone --branch "$BRANCH" "https://github.com/${REPO}.git" "$APP_DIR"
   FIRST_INSTALL=1
 fi
-# на случай, если в настройках остался адрес с токеном
 git -C "$APP_DIR" remote set-url origin "https://github.com/${REPO}.git"
 chmod +x "$APP_DIR"/scripts/*.sh "$APP_DIR"/deploy/entrypoint.sh
 
@@ -127,6 +173,7 @@ if [ ! -f "$APP_DIR/.env" ]; then
   umask 022
 fi
 set_env TIME_ZONE "$TZ_NAME"
+set_env WEB_PORT "$PORT"
 if [ -n "$DOMAIN" ]; then
   set_env ALLOWED_HOSTS "$DOMAIN"
   set_env CSRF_TRUSTED_ORIGINS "https://${DOMAIN}"
@@ -134,7 +181,7 @@ else
   set_env ALLOWED_HOSTS "*"
   set_env CSRF_TRUSTED_ORIGINS ""
   set_env SECURE_COOKIES 0
-  echo "Внимание: домен не указан. Сайт работает по http, установка на телефон как приложения недоступна."
+  echo "Внимание: домен не указан. Работа по http, установка на телефон как приложения недоступна."
 fi
 chmod 600 "$APP_DIR/.env"
 
@@ -146,7 +193,7 @@ docker compose up -d --build
 log "Жду, пока приложение ответит"
 ok=0
 for _ in $(seq 1 60); do
-  code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/login/ || true)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login/" || true)"
   if [ "$code" = "200" ] || [ "$code" = "302" ]; then ok=1; break; fi
   sleep 2
 done
@@ -166,50 +213,51 @@ if [ -n "$ADMIN_PHONE" ]; then
       echo "Администратор с таким телефоном уже есть или не создан. Пароль можно задать в /admin/."
     fi
   else
-    echo "Пароль администратора не задан. Создайте его командой: docker compose exec web python manage.py createsuperuser"
+    echo "Пароль не задан. Создайте администратора: docker compose exec web python manage.py createsuperuser"
   fi
 elif [ "$FIRST_INSTALL" -eq 1 ]; then
   echo "Создайте администратора: cd $APP_DIR && docker compose exec web python manage.py createsuperuser"
 fi
 
 # --- 6. nginx и HTTPS ---
-log "Настраиваю nginx"
-SERVER_NAME="${DOMAIN:-_}"
-cat > /etc/nginx/sites-available/shveya <<NGINX
-server {
-    listen 80;
-    server_name ${SERVER_NAME};
-
-    client_max_body_size 10m;
-
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-    }
-}
-NGINX
-ln -sf /etc/nginx/sites-available/shveya /etc/nginx/sites-enabled/shveya
-rm -f /etc/nginx/sites-enabled/default
-nginx -t
-systemctl reload nginx
-
-if [ -n "$DOMAIN" ]; then
-  log "Получаю сертификат Let's Encrypt"
-  if certbot --nginx -d "$DOMAIN" -m "$EMAIL" --agree-tos --no-eff-email --redirect --non-interactive; then
-    set_env SECURE_COOKIES 1
-    docker compose up -d
+if [ "$TOUCH_NGINX" -eq 0 ] || { [ -z "$DOMAIN" ] && [ "$NGINX_FRESH" -eq 0 ]; }; then
+  log "nginx не настраиваю. Добавьте в вашу конфигурацию:"
+  nginx_block
+  echo
+  echo "Приложение слушает только 127.0.0.1:${PORT}. HTTPS и домен настройте в вашем nginx."
+  echo "Cookie помечены как защищённые: сайт должен открываться по https. Если пока по http, выполните:"
+  echo "  sed -i 's/^SECURE_COOKIES=.*/SECURE_COOKIES=0/' ${APP_DIR}/.env && docker compose -f ${APP_DIR}/docker-compose.yml up -d"
+else
+  log "Добавляю сайт в nginx (существующие сайты не меняю)"
+  if [ -d /etc/nginx/sites-enabled ]; then
+    CONF=/etc/nginx/sites-available/shveya
+    nginx_block > "$CONF"
+    ln -sf "$CONF" /etc/nginx/sites-enabled/shveya
   else
-    set_env SECURE_COOKIES 0
-    docker compose up -d
-    echo "Сертификат не получен: проверьте, что запись DNS домена указывает на этот сервер, и запустите скрипт ещё раз."
-    echo "Пока сайт работает по http."
+    CONF=/etc/nginx/conf.d/shveya.conf
+    nginx_block > "$CONF"
+  fi
+  [ "$NGINX_FRESH" -eq 1 ] && rm -f /etc/nginx/sites-enabled/default
+  if ! nginx -t; then
+    rm -f "$CONF" /etc/nginx/sites-enabled/shveya
+    die "конфигурация nginx не прошла проверку, изменения отменены. Используйте --skip-nginx и добавьте блок вручную."
+  fi
+  systemctl reload nginx
+
+  if [ -n "$DOMAIN" ] && [ "$USE_CERTBOT" -eq 1 ]; then
+    log "Получаю сертификат Let's Encrypt"
+    if certbot --nginx -d "$DOMAIN" -m "$EMAIL" --agree-tos --no-eff-email --redirect --non-interactive; then
+      set_env SECURE_COOKIES 1
+      docker compose up -d
+    else
+      set_env SECURE_COOKIES 0
+      docker compose up -d
+      echo "Сертификат не получен: проверьте DNS домена и запустите скрипт ещё раз. Пока сайт работает по http."
+    fi
   fi
 fi
 
-# --- 7. фаервол и копии базы ---
+# --- 7. фаервол (только по флагу) и копии базы ---
 if [ "$FIREWALL" -eq 1 ]; then
   log "Настраиваю фаервол"
   ufw allow OpenSSH >/dev/null
