@@ -33,9 +33,29 @@ def recalculate_item(item) -> Calculation:
     return calc
 
 
+def copy_template_operations(item):
+    """Копирует операции техкарты в изделие: время замера, режим и фикс. сумму."""
+    if not item.template_id:
+        return
+    ItemOperation.objects.bulk_create(
+        [
+            ItemOperation(
+                item=item,
+                seq=op.seq,
+                name=op.name,
+                sample_time_sec=op.sample_time_sec,
+                sample_qty=op.sample_qty,
+                mode=op.mode,
+                fixed_rate=op.fixed_rate,
+            )
+            for op in item.template.operations.all()
+        ]
+    )
+
+
 @transaction.atomic
 def add_item_from_template(order, template, qty, customer_price, tax_pct=0, cutting_cost=0, shop_pct=65, name=None):
-    """Создаёт изделие в заказе: копирует операции шаблона, считает расценки."""
+    """Создаёт изделие в заказе: копирует операции техкарты, считает расценки."""
     item = OrderItem.objects.create(
         order=order,
         template=template,
@@ -46,17 +66,6 @@ def add_item_from_template(order, template, qty, customer_price, tax_pct=0, cutt
         cutting_cost=cutting_cost,
         shop_pct=shop_pct,
     )
-    ItemOperation.objects.bulk_create(
-        [
-            ItemOperation(
-                item=item,
-                seq=op.seq,
-                name=op.name,
-                sample_time_sec=op.sample_time_sec,
-                sample_qty=op.sample_qty,
-            )
-            for op in template.operations.all()
-        ]
-    )
+    copy_template_operations(item)
     recalculate_item(item)
     return item

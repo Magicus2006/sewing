@@ -1,0 +1,69 @@
+from django import forms
+
+from .calc import MODE_FIXED, MODE_TIME
+
+
+class HMSWidget(forms.MultiWidget):
+    """Время в трёх полях: часы, минуты, секунды. В базе хранится в секундах."""
+
+    def __init__(self, attrs=None):
+        base = {"min": 0, "style": "width:4.5em;margin-right:.35em", "inputmode": "numeric"}
+        widgets = [
+            forms.NumberInput(attrs=base | {"placeholder": "ч", "aria-label": "часы", "max": 999}),
+            forms.NumberInput(attrs=base | {"placeholder": "мин", "aria-label": "минуты", "max": 59}),
+            forms.NumberInput(attrs=base | {"placeholder": "сек", "aria-label": "секунды", "max": 59}),
+        ]
+        super().__init__(widgets, attrs)
+
+    def decompress(self, value):
+        if value in (None, ""):
+            return [None, None, None]
+        value = int(value)
+        return [value // 3600, value % 3600 // 60, value % 60]
+
+
+class HMSField(forms.MultiValueField):
+    widget = HMSWidget
+
+    def __init__(self, **kwargs):
+        fields = (
+            forms.IntegerField(min_value=0, max_value=999, required=False),
+            forms.IntegerField(min_value=0, max_value=59, required=False),
+            forms.IntegerField(min_value=0, max_value=59, required=False),
+        )
+        kwargs.setdefault("required", False)
+        super().__init__(fields=fields, require_all_fields=False, **kwargs)
+
+    def compress(self, data_list):
+        hours, minutes, seconds = [v or 0 for v in (data_list or [])] + [0] * (3 - len(data_list or []))
+        return hours * 3600 + minutes * 60 + seconds
+
+
+class OperationFormMixin:
+    """Общая проверка операции: по времени нужно время замера, для фикса нужна сумма."""
+
+    def clean(self):
+        data = super().clean()
+        mode = data.get("mode")
+        if mode == MODE_FIXED:
+            if data.get("fixed_rate") is None:
+                self.add_error("fixed_rate", "Укажите фиксированную сумму за штуку.")
+        elif mode == MODE_TIME:
+            if not data.get("sample_time_sec"):
+                self.add_error("sample_time_sec", "Укажите время замера.")
+            data["fixed_rate"] = None
+        return data
+
+
+def operation_form(model):
+    class Form(OperationFormMixin, forms.ModelForm):
+        sample_time_sec = HMSField(
+            label="Время замера (ч / мин / сек)",
+            help_text="Для фикс. суммы время нужно только для расчёта загрузки, его можно не указывать.",
+        )
+
+        class Meta:
+            fields = "__all__"
+
+    Form.Meta.model = model
+    return Form

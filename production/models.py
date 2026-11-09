@@ -23,8 +23,8 @@ class ProductTemplate(models.Model):
     name = models.CharField("Название", max_length=200)
 
     class Meta:
-        verbose_name = "Шаблон изделия"
-        verbose_name_plural = "Шаблоны изделий"
+        verbose_name = "Техкарта"
+        verbose_name_plural = "Техкарты"
         ordering = ["code"]
 
     def __str__(self):
@@ -35,12 +35,16 @@ class TemplateOperation(models.Model):
     template = models.ForeignKey(ProductTemplate, on_delete=models.CASCADE, related_name="operations")
     seq = models.PositiveSmallIntegerField("№")
     name = models.CharField("Операция", max_length=200)
-    sample_time_sec = models.PositiveIntegerField("Время замера, сек")
+    sample_time_sec = models.PositiveIntegerField("Время замера", default=0)
     sample_qty = models.PositiveIntegerField("Штук в замере", default=1)
+    mode = models.CharField(
+        "Расчёт", max_length=5, choices=[(MODE_TIME, "По времени"), (MODE_FIXED, "Фикс. сумма")], default=MODE_TIME
+    )
+    fixed_rate = models.DecimalField("Фикс. сумма за штуку, ₽", max_digits=12, decimal_places=2, null=True, blank=True)
 
     class Meta:
-        verbose_name = "Операция шаблона"
-        verbose_name_plural = "Операции шаблона"
+        verbose_name = "Операция техкарты"
+        verbose_name_plural = "Операции техкарты"
         ordering = ["template", "seq"]
         constraints = [models.UniqueConstraint(fields=["template", "seq"], name="uniq_template_op_seq")]
 
@@ -77,7 +81,7 @@ class Order(models.Model):
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, verbose_name="Заказ", on_delete=models.CASCADE, related_name="items")
     template = models.ForeignKey(
-        ProductTemplate, verbose_name="Шаблон", null=True, blank=True, on_delete=models.SET_NULL
+        ProductTemplate, verbose_name="Техкарта", null=True, blank=True, on_delete=models.SET_NULL
     )
     name = models.CharField("Изделие", max_length=200)
     qty = models.PositiveIntegerField("Количество")
@@ -102,17 +106,17 @@ class ItemOperation(models.Model):
     item = models.ForeignKey(OrderItem, on_delete=models.CASCADE, related_name="operations")
     seq = models.PositiveSmallIntegerField("№")
     name = models.CharField("Операция", max_length=200)
-    sample_time_sec = models.PositiveIntegerField("Время замера, сек")
+    sample_time_sec = models.PositiveIntegerField("Время замера", default=0)
     sample_qty = models.PositiveIntegerField("Штук в замере", default=1)
     mode = models.CharField(
-        "Режим", max_length=5, choices=[(MODE_TIME, "По времени"), (MODE_FIXED, "Фикс")], default=MODE_TIME
+        "Расчёт", max_length=5, choices=[(MODE_TIME, "По времени"), (MODE_FIXED, "Фикс. сумма")], default=MODE_TIME
     )
-    fixed_rate = models.DecimalField("Фикс-расценка, ₽", max_digits=12, decimal_places=2, null=True, blank=True)
+    fixed_rate = models.DecimalField("Фикс. сумма за штуку, ₽", max_digits=12, decimal_places=2, null=True, blank=True)
     rate = models.DecimalField("Расценка, ₽", max_digits=12, decimal_places=2, default=0, editable=False)
 
     class Meta:
         verbose_name = "Операция изделия"
-        verbose_name_plural = "Операции изделия (техкарта)"
+        verbose_name_plural = "Операции изделия (техкарта заказа)"
         ordering = ["item", "seq"]
         constraints = [models.UniqueConstraint(fields=["item", "seq"], name="uniq_item_op_seq")]
 

@@ -1,0 +1,140 @@
+from decimal import Decimal
+
+import pytest
+from django.urls import reverse
+
+from production.forms import HMSField, HMSWidget
+from production.models import (Client, ItemOperation, Order, OrderItem, ProductTemplate,
+                               TemplateOperation)
+from production.services import add_item_from_template
+from production.utils import format_hms
+
+D = Decimal
+
+
+def test_hms_field_converts_to_seconds():
+    f = HMSField()
+    assert f.clean(["1", "2", "3"]) == 3723
+    assert f.clean(["", "30", ""]) == 1800
+    assert f.clean(["", "", ""]) == 0
+    assert f.clean([None, None, 45]) == 45
+
+
+@pytest.mark.parametrize("bad", [["", "60", ""], ["", "", "60"], ["-1", "0", "0"]])
+def test_hms_field_rejects_out_of_range(bad):
+    from django.core.exceptions import ValidationError
+
+    with pytest.raises(ValidationError):
+        HMSField().clean(bad)
+
+
+def test_hms_widget_splits_seconds():
+    w = HMSWidget()
+    assert w.decompress(3173) == [0, 52, 53]
+    assert w.decompress(3723) == [1, 2, 3]
+    assert w.decompress(None) == [None, None, None]
+
+
+def test_format_hms():
+    assert format_hms(3173) == "0:52:53"
+    assert format_hms(3723) == "1:02:03"
+
+
+@pytest.fixture
+def techcard(db):
+    t = ProductTemplate.objects.create(code="70937", name="Блузка")
+    TemplateOperation.objects.create(template=t, seq=1, name="Стачать", sample_time_sec=270, sample_qty=10)
+    TemplateOperation.objects.create(template=t, seq=2, name="Пуговицы", mode="fixed", fixed_rate=D("5.00"), sample_qty=1)
+    TemplateOperation.objects.create(template=t, seq=3, name="Утюжка", sample_time_sec=2210, sample_qty=13)
+    return t
+
+
+@pytest.fixture
+def order(org):
+    return Order.objects.create(client=Client.objects.create(name="К"), workshop=org["w1"], title="З")
+
+
+def test_fixed_operation_in_techcard_is_copied_and_priced(techcard, order):
+    item = add_item_from_template(order, techcard, qty=10, customer_price=D("370"), tax_pct=D("8"), cutting_cost=D("15"))
+    ops = {o.seq: o for o in item.operations.all()}
+    assert ops[2].mode == "fixed" and ops[2].rate == D("5.00")
+    assert ops[1].mode == "time" and ops[1].fixed_rate is None
+    # сумма расценок по-прежнему равна фонду цеха (211,51) с точностью до округления
+    total = sum(o.rate for o in ops.values())
+    assert abs(total - D("211.51")) <= D("0.02")
+
+
+def test_time_ops_share_fund_minus_fixed(techcard, order):
+    item = add_item_from_template(order, techcard, qty=10, customer_price=D("370"), tax_pct=D("8"), cutting_cost=D("15"))
+    without_fixed = ProductTemplate.objects.create(code="X", name="X")
+    TemplateOperation.objects.create(template=without_fixed, seq=1, name="Стачать", sample_time_sec=270, sample_qty=10)
+    TemplateOperation.objects.create(template=without_fixed, seq=3, name="Утюжка", sample_time_sec=2210, sample_qty=13)
+    plain = add_item_from_template(order, without_fixed, qty=10, customer_price=D("370"), tax_pct=D("8"), cutting_cost=D("15"))
+    assert item.operations.get(seq=1).rate < plain.operations.get(seq=1).rate
+
+
+@pytest.fixture
+def admin_client(client, users):
+    client.force_login(users["admin"])
+    return client
+
+
+def formset(prefix, rows):
+    data = {f"{prefix}-TOTAL_FORMS": str(len(rows)), f"{prefix}-INITIAL_FORMS": "0",
+            f"{prefix}-MIN_NUM_FORMS": "0", f"{prefix}-MAX_NUM_FORMS": "1000"}
+    for i, r in enumerate(rows):
+        data[f"{prefix}-{i}-id"] = ""
+        data[f"{prefix}-{i}-template"] = ""
+        for k, v in r.items():
+            data[f"{prefix}-{i}-{k}"] = v
+    return data
+
+
+def test_admin_creates_techcard_with_hms_and_fixed(admin_client):
+    rows = [
+        {"seq": "1", "name": "Стачать", "sample_time_sec_0": "0", "sample_time_sec_1": "4", "sample_time_sec_2": "30",
+         "sample_qty": "10", "mode": "time", "fixed_rate": ""},
+        {"seq": "2", "name": "Пуговицы", "sample_time_sec_0": "", "sample_time_sec_1": "", "sample_time_sec_2": "",
+         "sample_qty": "1", "mode": "fixed", "fixed_rate": "5.00"},
+    ]
+    resp = admin_client.post(reverse("admin:production_producttemplate_add"),
+                             {"code": "T1", "name": "Тест", **formset("operations", rows)})
+    assert resp.status_code == 302, resp.content.decode()[:2000]
+    ops = {o.seq: o for o in TemplateOperation.objects.filter(template__code="T1")}
+    assert ops[1].sample_time_sec == 270 and ops[1].mode == "time"
+    assert ops[2].mode == "fixed" and ops[2].fixed_rate == D("5.00") and ops[2].sample_time_sec == 0
+
+
+@pytest.mark.parametrize(
+    "row,message",
+    [
+        ({"mode": "time", "sample_time_sec_0": "", "sample_time_sec_1": "", "sample_time_sec_2": "", "fixed_rate": ""}, "Укажите время замера"),
+        ({"mode": "fixed", "sample_time_sec_0": "", "sample_time_sec_1": "", "sample_time_sec_2": "", "fixed_rate": ""}, "Укажите фиксированную сумму"),
+    ],
+)
+def test_admin_validates_operation(admin_client, row, message):
+    base = {"seq": "1", "name": "Оп", "sample_qty": "1"}
+    resp = admin_client.post(reverse("admin:production_producttemplate_add"),
+                             {"code": "T2", "name": "Т", **formset("operations", [base | row])})
+    assert resp.status_code == 200 and message in resp.content.decode()
+    assert not ProductTemplate.objects.filter(code="T2").exists()
+
+
+def test_admin_form_shows_hms_inputs(admin_client, techcard):
+    html = admin_client.get(reverse("admin:production_producttemplate_change", args=[techcard.pk])).content.decode()
+    assert 'placeholder="мин"' in html and 'aria-label="секунды"' in html
+    assert "Техкарта" in html or "техкарт" in html.lower()
+    assert 'value="4"' in html and 'value="30"' in html  # 270 сек = 0 ч 4 мин 30 сек
+
+
+def test_admin_orderitem_add_copies_techcard_operations(admin_client, techcard, order):
+    resp = admin_client.post(
+        reverse("admin:production_orderitem_add"),
+        {"order": order.pk, "template": techcard.pk, "name": "Блузка", "qty": "10", "customer_price": "370",
+         "tax_pct": "8", "cutting_cost": "15", "shop_pct": "65", **formset("operations", [])},
+    )
+    assert resp.status_code == 302, resp.content.decode()[:1500]
+    item = OrderItem.objects.get()
+    assert item.operations.count() == 3
+    assert item.operations.get(seq=2).rate == D("5.00")
+    assert item.operations.get(seq=1).rate > 0

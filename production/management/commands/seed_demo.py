@@ -22,7 +22,7 @@ DEMO_OPS = [
 
 
 class Command(BaseCommand):
-    help = "Создаёт демонстрационные данные: цеха, бригады, пользователей, шаблон и заказ."
+    help = "Создаёт демонстрационные данные: цеха, бригады, пользователей, техкарту и заказ."
 
     @transaction.atomic
     def handle(self, *args, **options):

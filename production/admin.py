@@ -1,8 +1,9 @@
 from django.contrib import admin, messages
 
 from .calc import CalcError
+from .forms import operation_form
 from .models import Client, ItemOperation, Order, OrderItem, ProductTemplate, TemplateOperation
-from .services import recalculate_item
+from .services import copy_template_operations, recalculate_item
 
 
 @admin.register(Client)
@@ -13,17 +14,21 @@ class ClientAdmin(admin.ModelAdmin):
 
 class TemplateOperationInline(admin.TabularInline):
     model = TemplateOperation
+    form = operation_form(TemplateOperation)
     extra = 1
 
 
 @admin.register(ProductTemplate)
 class ProductTemplateAdmin(admin.ModelAdmin):
+    """Техкарта: список операций с замерами времени или фиксированной суммой."""
+
     list_display = ("code", "name")
     inlines = [TemplateOperationInline]
 
 
 class ItemOperationInline(admin.TabularInline):
     model = ItemOperation
+    form = operation_form(ItemOperation)
     extra = 0
     readonly_fields = ("rate",)
 
@@ -35,6 +40,9 @@ class OrderItemAdmin(admin.ModelAdmin):
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
+        item = form.instance
+        if not change and item.template_id and not item.operations.exists():
+            copy_template_operations(item)  # операции берутся из выбранной техкарты
         try:
             recalculate_item(form.instance)
         except CalcError as exc:
