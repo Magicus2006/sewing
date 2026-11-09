@@ -1,0 +1,29 @@
+{% extends "app_base.html" %}
+{% block title %}{{ op.name }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'my_item' item.pk %}">← Операции</a></p>
+<h1>{{ op.name }}</h1>
+<p class="muted">{{ item.order.title }}, {{ item.name }}. Расценка {{ op.rate }} ₽. Осталось {{ totals.remaining }} шт.</p>
+
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {% if brigades|length > 1 %}
+  <label for="brigade">Бригада</label>
+  <select id="brigade" name="brigade">
+    {% for b in brigades %}<option value="{{ b.pk }}" {% if b.pk == selected_brigade %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+  </select>
+  {% else %}
+  <input type="hidden" name="brigade" value="{{ brigades.0.pk }}">
+  {% endif %}
+
+  <label for="qty">Сколько штук</label>
+  <input id="qty" class="qty" name="qty" type="number" inputmode="numeric" min="1" step="1" value="{{ qty_value }}" required autofocus>
+
+  <div class="days" role="radiogroup" aria-label="Когда сделано">
+    <label><input type="radio" name="day" value="today" checked> Сегодня</label>
+    <label><input type="radio" name="day" value="yesterday"> Вчера</label>
+  </div>
+  <button class="btn" type="submit">Записать</button>
+</form>
+{% endblock %}

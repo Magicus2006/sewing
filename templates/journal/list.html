@@ -1,0 +1,54 @@
+{% extends "app_base.html" %}
+{% block title %}Журнал выработки{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<h1>{% if user.is_seamstress %}Мои записи{% else %}Журнал выработки{% endif %}</h1>
+{% if not user.is_seamstress %}<p><a class="btn small" href="{% url 'journal_add' %}">Добавить выработку</a></p>{% endif %}
+
+<form class="filters" method="get">
+  <div><label for="from">С</label><input id="from" type="date" name="from" value="{{ date_from|date:'Y-m-d' }}"></div>
+  <div><label for="to">По</label><input id="to" type="date" name="to" value="{{ date_to|date:'Y-m-d' }}"></div>
+  {% if not user.is_seamstress %}
+  <div><label for="seamstress">Швея</label>
+    <select id="seamstress" name="seamstress"><option value="">Все</option>
+      {% for s in seamstresses %}<option value="{{ s.pk }}" {% if seamstress_id == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.full_name }}</option>{% endfor %}
+    </select></div>
+  {% endif %}
+  <div><label for="order">Заказ</label>
+    <select id="order" name="order"><option value="">Все</option>
+      {% for o in orders %}<option value="{{ o.pk }}" {% if order_id == o.pk|stringformat:"s" %}selected{% endif %}>{{ o.title }}</option>{% endfor %}
+    </select></div>
+  <div><label for="status">Статус</label>
+    <select id="status" name="status"><option value="">Все</option>
+      {% for v, l in statuses %}<option value="{{ v }}" {% if status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></div>
+  <div><button class="btn" type="submit">Показать</button></div>
+</form>
+
+<div class="sum">
+  <div><b>{{ sum_confirmed }} ₽</b> подтверждено</div>
+  <div><b>{{ sum_pending }} ₽</b> на проверке</div>
+</div>
+
+<div class="scroll">
+<table class="t">
+  <thead><tr><th>Дата</th>{% if not user.is_seamstress %}<th>Швея</th>{% endif %}<th>Заказ и операция</th><th>Бригада</th><th class="num">Шт.</th><th class="num">Сумма</th><th>Статус</th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+    <tr>
+      <td><a href="{% url 'entry_detail' e.pk %}">{{ e.entry_date|date:"d.m.Y" }}</a></td>
+      {% if not user.is_seamstress %}<td>{{ e.seamstress.full_name }}</td>{% endif %}
+      <td>{{ e.item_operation.item.order.title }}<br><span class="muted">{{ e.item_operation.name }}</span></td>
+      <td>{{ e.brigade.name }}</td>
+      <td class="num">{{ e.qty }}</td>
+      <td class="num">{{ e.amount }} ₽</td>
+      <td><span class="status {{ e.status }}">{{ e.get_status_display }}</span></td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="7" class="muted">За выбранный период записей нет.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if truncated %}<p class="muted">Показаны первые 300 записей. Сузьте период или выберите швею.</p>{% endif %}
+{% endblock %}

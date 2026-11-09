@@ -1,0 +1,51 @@
+{% extends "app_base.html" %}
+{% block title %}Запись выработки{% endblock %}
+{% block content %}
+<p><a href="{% if user.is_seamstress %}{% url 'my_work' %}{% else %}{% url 'journal_list' %}{% endif %}">← Назад</a></p>
+<h1>{{ entry.item_operation.name }}, {{ entry.qty }} шт.</h1>
+<p><span class="status {{ entry.status }}">{{ entry.get_status_display }}</span></p>
+
+<table class="t">
+  <tr><th>Швея</th><td>{{ entry.seamstress.full_name }}</td></tr>
+  <tr><th>Заказ</th><td>{{ entry.item_operation.item.order.title }}, {{ entry.item_operation.item.name }}</td></tr>
+  <tr><th>Бригада</th><td>{{ entry.brigade.name }}</td></tr>
+  <tr><th>Дата</th><td>{{ entry.entry_date|date:"d.m.Y" }}</td></tr>
+  <tr><th>Расценка</th><td>{{ entry.rate_snapshot }} ₽</td></tr>
+  <tr><th>Сумма</th><td>{{ entry.amount }} ₽</td></tr>
+  {% if entry.cancel_reason %}<tr><th>Причина отмены</th><td>{{ entry.cancel_reason }}</td></tr>{% endif %}
+</table>
+
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+
+{% if can_confirm %}
+<form method="post" class="actions">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button class="btn small" type="submit">Подтвердить</button></form>
+{% endif %}
+
+{% if can_edit %}
+<h2>Изменить количество</h2>
+<form method="post">
+  {% csrf_token %}<input type="hidden" name="action" value="qty">
+  <label for="qty">Количество</label>
+  <input id="qty" type="number" inputmode="numeric" name="qty" min="1" step="1" value="{{ entry.qty }}" required>
+  {% if overrun and can_force %}
+  <div class="warn"><label style="font-weight:400"><input type="checkbox" name="force" value="1" style="width:1.25rem;height:1.25rem"> Всё равно сохранить с превышением</label></div>
+  {% endif %}
+  <div class="actions"><button class="btn small quiet" type="submit">Сохранить количество</button></div>
+</form>
+
+<h2>Отменить запись</h2>
+<form method="post">
+  {% csrf_token %}<input type="hidden" name="action" value="cancel">
+  <label for="reason">Причина{% if not needs_reason %} (необязательно){% endif %}</label>
+  <input id="reason" type="text" name="reason" maxlength="300" {% if needs_reason %}required{% endif %}>
+  <div class="actions"><button class="btn small danger" type="submit">Отменить запись</button></div>
+</form>
+{% endif %}
+
+<h2>История</h2>
+<ul class="history">
+  {% for h in history %}
+  <li>{{ h.at|date:"d.m.Y H:i" }} · {{ h.user.full_name|default:"—" }} · {{ h.action }}{% if h.new_json %} (кол-во {{ h.new_json.qty }}, {{ h.new_json.status }}){% endif %}</li>
+  {% endfor %}
+</ul>
+{% endblock %}

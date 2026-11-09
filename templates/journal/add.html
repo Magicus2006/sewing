@@ -1,0 +1,72 @@
+{% extends "app_base.html" %}
+{% load journal_extras %}
+{% block title %}Добавить выработку{% endblock %}
+{% block content %}
+<p><a href="{% url 'journal_list' %}">← Журнал</a></p>
+<h1>Добавить выработку</h1>
+<p class="muted">Запись, внесённая вами, считается подтверждённой сразу.</p>
+
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" id="add-form">
+  {% csrf_token %}
+  <label for="seamstress">Швея</label>
+  <select id="seamstress" name="seamstress" required>
+    <option value="">Выберите</option>
+    {% for s in seamstresses %}
+      <option value="{{ s.pk }}" data-brigades="{% for bid in memberships|get_item:s.pk %}{{ bid }}{% if not forloop.last %},{% endif %}{% endfor %}" {% if form.seamstress == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.full_name }}</option>
+    {% endfor %}
+  </select>
+
+  <label for="brigade">Бригада</label>
+  <select id="brigade" name="brigade" required>
+    <option value="">Выберите</option>
+    {% for b in brigades %}<option value="{{ b.pk }}" {% if form.brigade == b.pk|stringformat:"s" %}selected{% endif %}>{{ b.name }}{% if user.is_admin_role %} ({{ b.workshop.name }}){% endif %}</option>{% endfor %}
+  </select>
+
+  <label for="op">Операция</label>
+  <select id="op" name="op" required>
+    <option value="">Выберите</option>
+    {% for title, ops in groups.items %}
+      <optgroup label="{{ title }}">
+        {% for o in ops %}<option value="{{ o.pk }}" {% if form.op == o.pk|stringformat:"s" %}selected{% endif %}>{{ o.seq }}. {{ o.name }} ({{ o.rate }} ₽)</option>{% endfor %}
+      </optgroup>
+    {% endfor %}
+  </select>
+
+  <label for="date">Дата</label>
+  <input id="date" type="date" name="date" value="{{ form.date }}" required>
+
+  <label for="qty">Количество</label>
+  <input id="qty" class="qty" type="number" inputmode="numeric" name="qty" min="1" step="1" value="{{ form.qty }}" required>
+
+  {% if overrun %}
+    <div class="warn" role="alert">
+      {{ error }}
+      {% if can_force %}
+        <label style="font-weight:400"><input type="checkbox" name="force" value="1" style="width:1.25rem;height:1.25rem"> Всё равно сохранить с превышением</label>
+      {% else %}
+        <p>Исправьте количество.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+  <button class="btn" type="submit">Сохранить</button>
+</form>
+
+<script>
+  // Показываем только бригады выбранной швеи. Без JavaScript проверка выполняется на сервере.
+  (function () {
+    var s = document.getElementById('seamstress'), b = document.getElementById('brigade');
+    function filter() {
+      var opt = s.options[s.selectedIndex], ids = opt && opt.dataset.brigades ? opt.dataset.brigades.split(',') : null;
+      Array.prototype.forEach.call(b.options, function (o) {
+        if (!o.value) return;
+        var ok = !ids || ids.indexOf(o.value) !== -1;
+        o.hidden = !ok; o.disabled = !ok;
+      });
+      if (ids && b.value && ids.indexOf(b.value) === -1) b.value = '';
+      if (ids && ids.length === 1 && !b.value) b.value = ids[0];
+    }
+    s.addEventListener('change', filter); filter();
+  })();
+</script>
+{% endblock %}

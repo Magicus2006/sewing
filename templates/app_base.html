@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body %}
+<header class="topbar">
+  <strong>{{ user.full_name }}</strong>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Выйти</button></form>
+</header>
+<nav class="nav" aria-label="Разделы">
+  {% url 'home' as u_home %}{% url 'my_work' as u_my %}{% url 'journal_list' as u_j %}{% url 'pending_list' as u_p %}{% url 'order_list' as u_o %}
+  <a href="{{ u_home }}" {% if request.path == u_home %}aria-current="page"{% endif %}>Главная</a>
+  {% if user.is_seamstress %}
+    <a href="{{ u_my }}" {% if '/my/' in request.path %}aria-current="page"{% endif %}>Моя выработка</a>
+    <a href="{{ u_j }}" {% if request.path == u_j %}aria-current="page"{% endif %}>Мои записи</a>
+  {% else %}
+    <a href="{{ u_j }}" {% if request.path == u_j or '/journal/add' in request.path %}aria-current="page"{% endif %}>Журнал</a>
+    <a href="{{ u_p }}" {% if request.path == u_p %}aria-current="page"{% endif %}>На подтверждение{% if nav_pending %}<span class="badge">{{ nav_pending }}</span>{% endif %}</a>
+    <a href="{{ u_o }}" {% if '/orders/' in request.path %}aria-current="page"{% endif %}>Заказы</a>
+  {% endif %}
+</nav>
+<main class="{% block main_class %}{% endblock %}">
+  {% if messages %}<ul class="msgs" role="status">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}

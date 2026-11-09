@@ -1,0 +1,161 @@
+from decimal import Decimal
+
+import pytest
+from django.urls import reverse
+
+from journal import services
+from journal.models import EntryStatus, WorkEntry
+from production.models import Client, Order, ProductTemplate, TemplateOperation
+from production.services import add_item_from_template
+
+D = Decimal
+
+
+@pytest.fixture
+def item(org):
+    t = ProductTemplate.objects.create(code="70937", name="Блузка")
+    TemplateOperation.objects.create(template=t, seq=1, name="Операция 1", sample_time_sec=270, sample_qty=10)
+    TemplateOperation.objects.create(template=t, seq=2, name="Операция 2", sample_time_sec=2210, sample_qty=13)
+    order = Order.objects.create(client=Client.objects.create(name="К"), workshop=org["w1"], title="Блузки")
+    return add_item_from_template(order, t, qty=10, customer_price=D("370"), tax_pct=D("8"), cutting_cost=D("15"))
+
+
+def login(client, user):
+    client.force_login(user)
+    return client
+
+
+def test_pages_require_login(client):
+    for name in ("my_work", "journal_list", "journal_add", "pending_list", "order_list"):
+        assert client.get(reverse(name)).status_code == 302
+
+
+def test_seamstress_four_step_flow(client, users, org, item):
+    login(client, users["seamstress"])
+    assert "Блузки" in client.get(reverse("my_work")).content.decode()
+    assert client.get(reverse("my_item", args=[item.pk])).status_code == 200
+    op = item.operations.get(seq=1)
+    assert client.get(reverse("my_op", args=[op.pk])).status_code == 200
+    resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "4", "day": "today"})
+    assert resp.status_code == 302 and resp.url == reverse("my_work")
+    entry = WorkEntry.objects.get()
+    assert entry.status == EntryStatus.PENDING and entry.qty == 4 and entry.brigade == org["b1"]
+
+
+def test_seamstress_overrun_shows_error(client, users, org, item):
+    login(client, users["seamstress"])
+    op = item.operations.get(seq=1)
+    resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "99", "day": "today"})
+    assert resp.status_code == 200 and "осталось 10" in resp.content.decode()
+    assert not WorkEntry.objects.exists()
+
+
+def test_seamstress_cannot_open_staff_pages(client, users):
+    login(client, users["seamstress"])
+    for name in ("journal_add", "pending_list", "order_list"):
+        assert client.get(reverse(name)).status_code == 403
+
+
+def test_staff_cannot_open_seamstress_flow(client, users, item):
+    login(client, users["master"])
+    assert client.get(reverse("my_work")).status_code == 403
+
+
+def test_master_sees_only_own_brigade_in_journal(client, users, org, item):
+    op = item.operations.get(seq=1)
+    services.create_entry(users["admin"], org["anna"], org["b1"], op, 2)
+    services.create_entry(users["admin"], org["olga"], org["b2"], op, 3)
+    login(client, users["master"])
+    html = client.get(reverse("journal_list")).content.decode()
+    assert "Анна" in html and "Ольга" not in html
+    login(client, users["chief"])
+    html = client.get(reverse("journal_list")).content.decode()
+    assert "Анна" in html and "Ольга" in html
+
+
+def test_entry_of_other_brigade_is_404_for_master_and_seamstress(client, users, org, item):
+    e = services.create_entry(users["admin"], org["olga"], org["b2"], item.operations.get(seq=1), 2)
+    login(client, users["master"])
+    assert client.get(reverse("entry_detail", args=[e.pk])).status_code == 404
+    login(client, users["seamstress"])
+    assert client.get(reverse("entry_detail", args=[e.pk])).status_code == 404
+
+
+def test_master_cannot_confirm_foreign_entry_by_post(client, users, org, item):
+    e = services.create_entry(users["seamstress"], org["anna"], org["b1"], item.operations.get(seq=1), 2)
+    WorkEntry.objects.filter(pk=e.pk).update(brigade=org["b2"])  # запись перенесена в чужую бригаду
+    login(client, users["master"])
+    client.post(reverse("pending_list"), {"ids": [e.pk]})
+    e.refresh_from_db()
+    assert e.status == EntryStatus.PENDING
+
+
+def test_master_confirms_batch_from_queue(client, users, org, item):
+    op = item.operations.get(seq=1)
+    ids = [services.create_entry(users["seamstress"], org["anna"], org["b1"], op, 1).pk for _ in range(3)]
+    login(client, users["master"])
+    html = client.get(reverse("pending_list")).content.decode()
+    assert "Анна" in html
+    client.post(reverse("pending_list"), {"ids": ids})
+    assert WorkEntry.objects.filter(status=EntryStatus.CONFIRMED).count() == 3
+
+
+def test_staff_add_form_and_force_overrun(client, users, org, item):
+    op = item.operations.get(seq=1)
+    login(client, users["admin"])
+    assert client.get(reverse("journal_add")).status_code == 200
+    data = {"seamstress": org["anna"].pk, "brigade": org["b1"].pk, "op": op.pk, "date": "", "qty": "12"}
+    resp = client.post(reverse("journal_add"), data)
+    assert resp.status_code == 200 and "Всё равно сохранить" in resp.content.decode()
+    resp = client.post(reverse("journal_add"), data | {"force": "1"})
+    assert resp.status_code == 302
+    assert WorkEntry.objects.get().status == EntryStatus.CONFIRMED
+
+
+def test_master_add_form_lists_only_own_brigade(client, users, org, item):
+    login(client, users["master"])
+    html = client.get(reverse("journal_add")).content.decode()
+    assert "Бригада А" in html and "Бригада Б" not in html and "Ольга" not in html
+
+
+def test_entry_detail_actions_by_seamstress(client, users, org, item):
+    e = services.create_entry(users["seamstress"], org["anna"], org["b1"], item.operations.get(seq=1), 3)
+    login(client, users["seamstress"])
+    page = client.get(reverse("entry_detail", args=[e.pk])).content.decode()
+    assert "Изменить количество" in page and "Подтвердить<" not in page
+    client.post(reverse("entry_detail", args=[e.pk]), {"action": "qty", "qty": "5"})
+    client.post(reverse("entry_detail", args=[e.pk]), {"action": "confirm"})  # швея подтверждать не может
+    e.refresh_from_db()
+    assert e.qty == 5 and e.status == EntryStatus.PENDING
+    client.post(reverse("entry_detail", args=[e.pk]), {"action": "cancel"})
+    e.refresh_from_db()
+    assert e.status == EntryStatus.CANCELLED
+
+
+def test_order_pages_by_role(client, users, org, item):
+    login(client, users["master"])
+    html = client.get(reverse("order_detail", args=[item.order.pk])).content.decode()
+    assert "Операция 1" in html and "цена заказчика" not in html
+    assert client.post(reverse("order_detail", args=[item.order.pk]), {"status": "done"}).status_code == 403
+    login(client, users["admin"])
+    assert "цена заказчика" in client.get(reverse("order_detail", args=[item.order.pk])).content.decode()
+    login(client, users["chief"])
+    html = client.get(reverse("order_detail", args=[item.order.pk])).content.decode()
+    assert "цена заказчика" not in html
+    client.post(reverse("order_detail", args=[item.order.pk]), {"status": "in_progress", "due_date": "2026-12-01", f"qty_{item.pk}": "20"})
+    item.refresh_from_db(); item.order.refresh_from_db()
+    assert item.qty == 20 and str(item.order.due_date) == "2026-12-01"
+
+
+def test_chief_of_other_workshop_cannot_see_order(client, users, org, item):
+    from accounts.models import Role, User
+    other = User.objects.create_user("70000000009", "secret1", full_name="Начальник 2", role=Role.CHIEF, workshop=org["w2"])
+    login(client, other)
+    assert client.get(reverse("order_detail", args=[item.order.pk])).status_code == 404
+
+
+def test_rates_unchanged_after_qty_change_in_order_page(client, users, org, item):
+    before = list(item.operations.order_by("seq").values_list("rate", flat=True))
+    login(client, users["admin"])
+    client.post(reverse("order_detail", args=[item.order.pk]), {"status": "new", f"qty_{item.pk}": "275"})
+    assert list(item.operations.order_by("seq").values_list("rate", flat=True)) == before

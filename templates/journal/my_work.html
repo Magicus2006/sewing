@@ -1,0 +1,29 @@
+{% extends "app_base.html" %}
+{% block title %}Моя выработка{% endblock %}
+{% block content %}
+<h1>Что вы сделали?</h1>
+<p class="muted">Выберите заказ и изделие.</p>
+
+<ul class="rows">
+  {% for item in items %}
+  <li><a class="row" href="{% url 'my_item' item.pk %}">
+    <span class="line"><strong>{{ item.order.title }}</strong><span class="muted">{{ item.qty }} шт.</span></span>
+    <span class="meta">{{ item.name }}{% if item.order.due_date %} · срок {{ item.order.due_date|date:"d.m" }}{% endif %}</span>
+  </a></li>
+  {% empty %}
+  <li class="row-static muted">Для ваших бригад нет активных заказов.</li>
+  {% endfor %}
+</ul>
+
+<h2>Мои записи за сегодня и вчера</h2>
+<ul class="rows">
+  {% for e in entries %}
+  <li><a class="row" href="{% url 'entry_detail' e.pk %}">
+    <span class="line"><strong>{{ e.item_operation.name }} · {{ e.qty }} шт.</strong><span class="status {{ e.status }}">{{ e.get_status_display }}</span></span>
+    <span class="meta">{{ e.entry_date|date:"d.m" }} · {{ e.item_operation.item.order.title }} · {{ e.amount }} ₽</span>
+  </a></li>
+  {% empty %}
+  <li class="row-static muted">Записей пока нет.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

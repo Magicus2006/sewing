@@ -1,0 +1,22 @@
+{% extends "app_base.html" %}
+{% block title %}Заказы{% endblock %}
+{% block content %}
+<h1>Заказы</h1>
+<form class="filters" method="get">
+  <div><label for="status">Статус</label>
+    <select id="status" name="status" onchange="this.form.submit()"><option value="">Все</option>
+      {% for v, l in statuses %}<option value="{{ v }}" {% if status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></div>
+</form>
+<ul class="rows">
+  {% for o in orders %}
+  <li><a class="row" href="{% url 'order_detail' o.pk %}">
+    <span class="line"><strong>{{ o.title }}</strong><span class="status">{{ o.get_status_display }}</span></span>
+    <span class="meta">{{ o.client.name }}{% if user.is_admin_role %} · {{ o.workshop.name }}{% endif %}{% if o.due_date %} · срок {{ o.due_date|date:"d.m.Y" }}{% endif %}</span>
+  </a></li>
+  {% empty %}
+  <li class="row-static muted">Заказов нет.</li>
+  {% endfor %}
+</ul>
+{% if user.is_admin_role %}<p class="muted">Новые заказы и изделия создаются в <a href="/admin/production/order/add/">администрировании</a>.</p>{% endif %}
+{% endblock %}

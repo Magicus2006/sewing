@@ -1,8 +1,9 @@
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 
 from accounts import views as acc
 from config import pwa
+from production import views as prod
 
 urlpatterns = [
     path("", acc.home, name="home"),
@@ -11,6 +12,9 @@ urlpatterns = [
     path("login/pin/", acc.login_pin, name="login_pin"),
     path("login/set-pin/", acc.set_pin, name="set_pin"),
     path("logout/", acc.logout_view, name="logout"),
+    path("orders/", prod.order_list, name="order_list"),
+    path("orders/<int:pk>/", prod.order_detail, name="order_detail"),
+    path("", include("journal.urls")),
     path("manifest.webmanifest", pwa.manifest),
     path("sw.js", pwa.service_worker),
     path("admin/", admin.site.urls),

@@ -1,0 +1,38 @@
+{% extends "app_base.html" %}
+{% block title %}На подтверждение{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<h1>На подтверждение</h1>
+<p class="muted">Выработка попадает в зарплату и в остатки по заказу только после подтверждения.</p>
+
+{% if entries %}
+<form method="post">
+  {% csrf_token %}
+  <div class="scroll">
+  <table class="t">
+    <thead><tr><th class="checkcell"><input type="checkbox" id="all" aria-label="Выбрать все"></th><th>Швея</th><th>Дата</th><th>Заказ и операция</th><th class="num">Шт.</th><th class="num">Сумма</th></tr></thead>
+    <tbody>
+    {% for e in entries %}
+      <tr>
+        <td class="checkcell"><input type="checkbox" name="ids" value="{{ e.pk }}" aria-label="Выбрать запись"></td>
+        <td>{{ e.seamstress.full_name }}</td>
+        <td><a href="{% url 'entry_detail' e.pk %}">{{ e.entry_date|date:"d.m" }}</a></td>
+        <td>{{ e.item_operation.item.order.title }}<br><span class="muted">{{ e.item_operation.name }} · {{ e.brigade.name }}</span></td>
+        <td class="num">{{ e.qty }}</td>
+        <td class="num">{{ e.amount }} ₽</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="actions"><button class="btn small" type="submit">Подтвердить выбранные</button></div>
+</form>
+<script>
+  document.getElementById('all').addEventListener('change', function (e) {
+    document.querySelectorAll('input[name=ids]').forEach(function (c) { c.checked = e.target.checked; });
+  });
+</script>
+{% else %}
+<p>Всё подтверждено, ожидающих записей нет.</p>
+{% endif %}
+{% endblock %}

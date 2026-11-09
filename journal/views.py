@@ -1,0 +1,271 @@
+from datetime import date, timedelta
+from decimal import Decimal
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Sum
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from org.models import Brigade, Seamstress, SeamstressBrigade
+from org.scope import visible_brigades, visible_seamstresses, visible_workshops
+from production.models import ItemOperation, Order, OrderItem
+
+from . import services
+from .models import EntryStatus
+from .scope import active_orders_for_workshops, manageable_entries, visible_entries
+
+
+def role_required(*roles):
+    def deco(view):
+        @wraps(view)
+        @login_required
+        def wrapper(request, *args, **kwargs):
+            if request.user.role not in roles:
+                raise PermissionDenied
+            return view(request, *args, **kwargs)
+
+        return wrapper
+
+    return deco
+
+
+staff_required = role_required("admin", "chief", "master")
+seamstress_required = role_required("seamstress")
+
+
+def _parse_date(value, default):
+    try:
+        return date.fromisoformat(value) if value else default
+    except ValueError:
+        return default
+
+
+def _error_text(exc):
+    return "; ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc)
+
+
+# ---------------------------------------------------------------- швея: «Моя выработка»
+
+@seamstress_required
+def my_work(request):
+    user = request.user
+    brigades = list(visible_brigades(user).select_related("workshop"))
+    workshop_ids = {b.workshop_id for b in brigades}
+    items = (
+        OrderItem.objects.filter(order__in=active_orders_for_workshops(workshop_ids))
+        .select_related("order__client")
+        .order_by("order__due_date", "order__title", "name")
+    )
+    today = timezone.localdate()
+    todays = visible_entries(user).filter(entry_date__gte=today - timedelta(days=1)).order_by("-entry_date", "-id")[:30]
+    return render(request, "journal/my_work.html", {"items": items, "entries": todays, "today": today})
+
+
+def _item_for_seamstress(request, item_id):
+    workshop_ids = {b.workshop_id for b in visible_brigades(request.user)}
+    item = (
+        OrderItem.objects.filter(pk=item_id, order__in=active_orders_for_workshops(workshop_ids))
+        .select_related("order__client", "order__workshop")
+        .first()
+    )
+    if item is None:
+        raise Http404
+    return item
+
+
+@seamstress_required
+def my_item(request, item_id):
+    item = _item_for_seamstress(request, item_id)
+    return render(request, "journal/my_item.html", {"item": item, "progress": services.item_progress(item)})
+
+
+@seamstress_required
+@require_http_methods(["GET", "POST"])
+def my_op(request, op_id):
+    user = request.user
+    op = get_object_or_404(ItemOperation.objects.select_related("item__order__workshop"), pk=op_id)
+    item = _item_for_seamstress(request, op.item_id)
+    my_brigades = [b for b in visible_brigades(user) if b.workshop_id == item.order.workshop_id]
+    if not my_brigades:
+        raise Http404
+    last = visible_entries(user).filter(brigade__in=my_brigades).order_by("-id").first()
+    selected_brigade = last.brigade_id if last else my_brigades[0].pk
+    error = None
+    qty_value = ""
+    if request.method == "POST":
+        qty_value = request.POST.get("qty", "")
+        brigade = next((b for b in my_brigades if str(b.pk) == request.POST.get("brigade", "")), None)
+        selected_brigade = brigade.pk if brigade else selected_brigade
+        entry_date = timezone.localdate() - timedelta(days=1 if request.POST.get("day") == "yesterday" else 0)
+        try:
+            if brigade is None:
+                raise ValidationError("Выберите бригаду.")
+            entry = services.create_entry(user, user.seamstress, brigade, op, qty_value, entry_date)
+        except (ValidationError, PermissionDenied) as exc:
+            error = _error_text(exc) or "Нельзя сохранить запись."
+        else:
+            messages.success(request, f"Записано: {op.name}, {entry.qty} шт. Мастер подтвердит выработку.")
+            return redirect("my_work")
+    totals = services.operation_totals(op)
+    return render(
+        request,
+        "journal/my_op.html",
+        {"op": op, "item": item, "brigades": my_brigades, "selected_brigade": selected_brigade,
+         "totals": totals, "error": error, "qty_value": qty_value},
+    )
+
+
+# ---------------------------------------------------------------- журнал
+
+@login_required
+def journal_list(request):
+    user = request.user
+    today = timezone.localdate()
+    date_from = _parse_date(request.GET.get("from"), today.replace(day=1))
+    date_to = _parse_date(request.GET.get("to"), today)
+    qs = visible_entries(user).filter(entry_date__range=(date_from, date_to))
+
+    seamstress_id = request.GET.get("seamstress", "")
+    if seamstress_id.isdigit() and user.role != "seamstress":
+        qs = qs.filter(seamstress_id=int(seamstress_id))
+    status = request.GET.get("status", "")
+    if status in EntryStatus.values:
+        qs = qs.filter(status=status)
+    order_id = request.GET.get("order", "")
+    if order_id.isdigit():
+        qs = qs.filter(item_operation__item__order_id=int(order_id))
+
+    sums = {
+        r["status"]: r["total"] or Decimal("0")
+        for r in qs.values("status").annotate(total=Sum("amount"))
+    }
+    entries = list(qs[:300])
+    context = {
+        "entries": entries,
+        "truncated": qs.count() > 300,
+        "date_from": date_from,
+        "date_to": date_to,
+        "status": status,
+        "seamstress_id": seamstress_id,
+        "order_id": order_id,
+        "statuses": EntryStatus.choices,
+        "seamstresses": visible_seamstresses(user) if user.role != "seamstress" else [],
+        "orders": Order.objects.filter(workshop__in=visible_workshops(user)),
+        "sum_confirmed": sums.get(EntryStatus.CONFIRMED, Decimal("0")),
+        "sum_pending": sums.get(EntryStatus.PENDING, Decimal("0")),
+    }
+    return render(request, "journal/list.html", context)
+
+
+@staff_required
+@require_http_methods(["GET", "POST"])
+def journal_add(request):
+    user = request.user
+    brigades = list(visible_brigades(user).select_related("workshop"))
+    seamstresses = list(visible_seamstresses(user))
+    memberships = {}
+    for m in SeamstressBrigade.objects.filter(brigade__in=brigades, is_active=True):
+        memberships.setdefault(m.seamstress_id, []).append(m.brigade_id)
+    workshop_ids = {b.workshop_id for b in brigades}
+    ops = (
+        ItemOperation.objects.filter(item__order__in=active_orders_for_workshops(workshop_ids))
+        .select_related("item__order__client")
+        .order_by("item__order__title", "item__name", "seq")
+    )
+    groups = {}
+    for op in ops:
+        groups.setdefault(f"{op.item.order.title} — {op.item.name}", []).append(op)
+
+    form = {"seamstress": "", "brigade": "", "op": "", "date": timezone.localdate().isoformat(), "qty": ""}
+    error = None
+    overrun = None
+    if request.method == "POST":
+        form = {k: request.POST.get(k, "") for k in form}
+        try:
+            seamstress = next((s for s in seamstresses if str(s.pk) == form["seamstress"]), None)
+            brigade = next((b for b in brigades if str(b.pk) == form["brigade"]), None)
+            op = next((o for o in ops if str(o.pk) == form["op"]), None)
+            if not (seamstress and brigade and op):
+                raise ValidationError("Выберите швею, бригаду и операцию.")
+            entry = services.create_entry(
+                user, seamstress, brigade, op, form["qty"],
+                _parse_date(form["date"], timezone.localdate()), force=request.POST.get("force") == "1",
+            )
+        except services.OverrunError as exc:
+            overrun = exc
+            error = str(exc.messages[0])
+        except (ValidationError, PermissionDenied) as exc:
+            error = _error_text(exc) or "Нельзя сохранить запись."
+        else:
+            messages.success(request, f"Запись добавлена: {seamstress.full_name}, {op.name}, {entry.qty} шт.")
+            return redirect("journal_add")
+    return render(
+        request,
+        "journal/add.html",
+        {"seamstresses": seamstresses, "brigades": brigades, "memberships": memberships, "groups": groups,
+         "form": form, "error": error, "overrun": overrun, "can_force": user.role in ("admin", "chief")},
+    )
+
+
+@staff_required
+@require_http_methods(["GET", "POST"])
+def pending_list(request):
+    user = request.user
+    if request.method == "POST":
+        ids = [int(i) for i in request.POST.getlist("ids") if i.isdigit()]
+        count = services.confirm_entries(user, ids)
+        messages.success(request, f"Подтверждено записей: {count}.")
+        return redirect("pending_list")
+    entries = manageable_entries(user).filter(status=EntryStatus.PENDING).order_by("seamstress__full_name", "entry_date", "id")
+    return render(request, "journal/pending.html", {"entries": entries})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def entry_detail(request, pk):
+    user = request.user
+    entry = get_object_or_404(visible_entries(user), pk=pk)
+    error = None
+    overrun = None
+    if request.method == "POST":
+        action = request.POST.get("action")
+        try:
+            if action == "confirm":
+                if services.confirm_entries(user, [entry.pk]) == 0:
+                    raise PermissionDenied("Запись нельзя подтвердить.")
+                messages.success(request, "Запись подтверждена.")
+            elif action == "qty":
+                services.update_entry_qty(user, entry.pk, request.POST.get("qty"), force=request.POST.get("force") == "1")
+                messages.success(request, "Количество изменено.")
+            elif action == "cancel":
+                services.cancel_entry(user, entry.pk, request.POST.get("reason", ""))
+                messages.success(request, "Запись отменена.")
+            else:
+                raise ValidationError("Неизвестное действие.")
+            return redirect("entry_detail", pk=entry.pk)
+        except services.OverrunError as exc:
+            overrun, error = exc, str(exc.messages[0])
+        except (ValidationError, PermissionDenied) as exc:
+            error = _error_text(exc) or "Действие недоступно."
+        entry.refresh_from_db()
+    is_manager = user.role != "seamstress"
+    own_pending = user.role == "seamstress" and entry.status == EntryStatus.PENDING and entry.created_by_id == user.pk
+    return render(
+        request,
+        "journal/entry.html",
+        {
+            "entry": entry,
+            "history": services.entry_history(entry),
+            "error": error,
+            "overrun": overrun,
+            "can_edit": (is_manager and entry.status != EntryStatus.CANCELLED) or own_pending,
+            "can_confirm": is_manager and entry.status == EntryStatus.PENDING,
+            "can_force": user.role in ("admin", "chief"),
+            "needs_reason": is_manager,
+        },
+    )

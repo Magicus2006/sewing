@@ -1,0 +1,49 @@
+{% extends "app_base.html" %}
+{% block title %}{{ order.title }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="{% url 'order_list' %}">← Заказы</a></p>
+<h1>{{ order.title }}</h1>
+<p class="muted">{{ order.client.name }}{% if user.is_admin_role %} · {{ order.workshop.name }}{% endif %}</p>
+
+<form method="post">
+  {% csrf_token %}
+  <div class="filters">
+    <div><label for="status">Статус</label>
+      <select id="status" name="status" {% if not can_edit %}disabled{% endif %}>
+        {% for v, l in statuses %}<option value="{{ v }}" {% if order.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select></div>
+    <div><label for="due">Срок сдачи</label>
+      <input id="due" type="date" name="due_date" value="{{ order.due_date|date:'Y-m-d' }}" {% if not can_edit %}disabled{% endif %}></div>
+  </div>
+
+  {% for block in items %}
+  <h2>{{ block.item.name }}</h2>
+  <p class="muted">
+    {% if can_edit %}<label for="qty_{{ block.item.pk }}" style="display:inline">Количество</label>
+      <input id="qty_{{ block.item.pk }}" type="number" name="qty_{{ block.item.pk }}" min="1" value="{{ block.item.qty }}" style="width:7rem;display:inline-block">
+    {% else %}Количество: {{ block.item.qty }}{% endif %}
+    {% if show_prices %} · цена заказчика {{ block.item.customer_price }} ₽, налог {{ block.item.tax_pct }}%, раскрой {{ block.item.cutting_cost }} ₽, цех {{ block.item.shop_pct }}%{% endif %}
+  </p>
+  <div class="scroll">
+  <table class="t">
+    <thead><tr><th>№</th><th>Операция</th><th class="num">Расценка</th><th class="num">Сделано</th><th class="num">На проверке</th><th class="num">Осталось</th></tr></thead>
+    <tbody>
+    {% for p in block.progress %}
+      <tr>
+        <td>{{ p.op.seq }}</td>
+        <td>{{ p.op.name }}<span class="bar"><i style="width: {{ p.percent }}%"></i></span></td>
+        <td class="num">{{ p.op.rate }} ₽</td>
+        <td class="num">{{ p.confirmed }}</td>
+        <td class="num">{{ p.pending }}</td>
+        <td class="num">{{ p.remaining }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endfor %}
+
+  {% if can_edit %}<div class="actions"><button class="btn small" type="submit">Сохранить</button></div>{% endif %}
+</form>
+{% endblock %}
