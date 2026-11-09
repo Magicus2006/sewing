@@ -162,3 +162,27 @@ def test_seamstress_sees_hint_when_item_has_no_operations(client, users, org, or
     client.force_login(users["seamstress"])
     html = client.get(reverse("my_item", args=[item.pk])).content.decode()
     assert "нет операций" in html
+
+
+def test_saving_order_fills_item_operations_from_techcard(admin_client, techcard, order):
+    item = OrderItem.objects.create(order=order, template=techcard, name="Брюки", qty=300,
+                                    customer_price=D("290"), tax_pct=D("8"), cutting_cost=D("0"))
+    data = {
+        "client": order.client_id, "workshop": order.workshop_id, "title": order.title, "due_date": "", "status": "in_progress",
+        "items-TOTAL_FORMS": "1", "items-INITIAL_FORMS": "1", "items-MIN_NUM_FORMS": "0", "items-MAX_NUM_FORMS": "1000",
+        "items-0-id": item.pk, "items-0-order": order.pk, "items-0-template": techcard.pk, "items-0-name": "Брюки",
+        "items-0-qty": "300", "items-0-customer_price": "290.00", "items-0-tax_pct": "8.00",
+        "items-0-cutting_cost": "0.00", "items-0-shop_pct": "65.00",
+    }
+    resp = admin_client.post(reverse("admin:production_order_change", args=[order.pk]), data)
+    assert resp.status_code == 302, resp.content.decode()[:1500]
+    assert item.operations.count() == 3
+    assert item.operations.get(seq=2).rate == D("5.00")
+
+
+def test_empty_techcard_gives_warning_not_silence(admin_client, order, db):
+    empty = ProductTemplate.objects.create(code="E", name="Пустая")
+    item = OrderItem.objects.create(order=order, template=empty, name="X", qty=1, customer_price=D("100"))
+    resp = admin_client.post(reverse("admin:production_orderitem_changelist"),
+                             {"action": "fill_from_techcard", "_selected_action": [item.pk]}, follow=True)
+    assert "нет операций" in resp.content.decode()

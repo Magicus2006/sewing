@@ -6,6 +6,21 @@ from .models import Client, ItemOperation, Order, OrderItem, ProductTemplate, Te
 from .services import copy_template_operations, recalculate_item
 
 
+def fill_item_operations(request, item):
+    """Заполняет операции изделия из его техкарты, если их нет. Возвращает True при заполнении."""
+    if item.operations.exists() or not item.template_id:
+        return False
+    if not item.template.operations.exists():
+        messages.warning(request, f"В техкарте «{item.template}» нет операций: добавьте их в разделе «Техкарты».")
+        return False
+    copy_template_operations(item)
+    try:
+        recalculate_item(item)
+    except CalcError as exc:
+        messages.error(request, f"{item.name}: расценки не посчитаны: {exc}")
+    return True
+
+
 @admin.register(Client)
 class ClientAdmin(admin.ModelAdmin):
     list_display = ("name", "phone")
@@ -46,23 +61,17 @@ class OrderItemAdmin(admin.ModelAdmin):
     @admin.action(description="Заполнить операции из техкарты (только изделиям без операций)")
     def fill_from_techcard(self, request, queryset):
         filled = skipped = 0
-        for item in queryset:
-            if item.operations.exists() or not item.template_id:
+        for item in queryset.select_related("template"):
+            if fill_item_operations(request, item):
+                filled += 1
+            else:
                 skipped += 1
-                continue
-            copy_template_operations(item)
-            try:
-                recalculate_item(item)
-            except CalcError as exc:
-                messages.error(request, f"{item}: расценки не посчитаны: {exc}")
-            filled += 1
         messages.success(request, f"Заполнено изделий: {filled}. Пропущено (операции уже есть или не выбрана техкарта): {skipped}.")
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         item = form.instance
-        if item.template_id and not item.operations.exists():
-            copy_template_operations(item)  # операции берутся из выбранной техкарты
+        fill_item_operations(request, item)  # операции берутся из выбранной техкарты
         try:
             recalculate_item(form.instance)
         except CalcError as exc:
@@ -80,3 +89,9 @@ class OrderAdmin(admin.ModelAdmin):
     list_display = ("title", "client", "workshop", "status", "due_date")
     list_filter = ("status", "workshop")
     inlines = [OrderItemInline]
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # изделия, добавленные в заказ вместе с техкартой, получают операции при сохранении заказа
+        for item in form.instance.items.select_related("template"):
+            fill_item_operations(request, item)
