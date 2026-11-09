@@ -175,7 +175,8 @@ fi
 set_env TIME_ZONE "$TZ_NAME"
 set_env WEB_PORT "$PORT"
 if [ -n "$DOMAIN" ]; then
-  set_env ALLOWED_HOSTS "$DOMAIN"
+  # 127.0.0.1 и localhost нужны для проверки запуска изнутри сервера; снаружи приложение доступно только через nginx
+  set_env ALLOWED_HOSTS "${DOMAIN},127.0.0.1,localhost"
   set_env CSRF_TRUSTED_ORIGINS "https://${DOMAIN}"
 else
   set_env ALLOWED_HOSTS "*"
@@ -197,7 +198,7 @@ for _ in $(seq 1 60); do
   if [ "$code" = "200" ] || [ "$code" = "302" ]; then ok=1; break; fi
   sleep 2
 done
-[ "$ok" -eq 1 ] || { docker compose logs --tail 50 web >&2; die "приложение не запустилось, смотрите журнал выше"; }
+[ "$ok" -eq 1 ] || { docker compose logs --tail 30 web >&2; die "приложение не запустилось, смотрите журнал выше (последний ответ: ${code:-нет})"; }
 
 # --- 5. первый администратор ---
 if [ -n "$ADMIN_PHONE" ]; then
