@@ -1,0 +1,55 @@
+{% extends "app_base.html" %}
+{% block title %}Журнал выплат{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<h1>Журнал выплат</h1>
+<p><a class="btn small" href="{% url 'payroll_pay' %}">Внести выплату</a></p>
+
+<form class="filters" method="get">
+  <div><label for="month">Период</label>
+    <select id="month" name="month"><option value="">Все</option>
+      {% for m in months %}<option value="{{ m|date:'Y-m' }}" {% if m == month %}selected{% endif %}>{{ m|date:"F Y" }}</option>{% endfor %}
+    </select></div>
+  <div><label for="seamstress">Швея</label>
+    <select id="seamstress" name="seamstress"><option value="">Все</option>
+      {% for s in seamstresses %}<option value="{{ s.pk }}" {% if seamstress_id == s.pk %}selected{% endif %}>{{ s.full_name }}</option>{% endfor %}
+    </select></div>
+  <div><label for="kind">Вид</label>
+    <select id="kind" name="kind"><option value="">Все</option>
+      {% for v, l in kinds %}<option value="{{ v }}" {% if kind == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></div>
+  <div><button class="btn" type="submit">Показать</button></div>
+</form>
+
+<div class="scroll">
+<table class="t">
+  <thead><tr><th>Дата</th><th>Швея</th><th>Вид</th><th>Период</th><th class="num">Сумма</th><th>Способ</th><th>Цех</th><th>Внёс</th><th></th></tr></thead>
+  <tbody>
+  {% for p in payouts %}
+    <tr>
+      <td>{{ p.pay_date|date:"d.m.Y" }}</td>
+      <td>{{ p.seamstress.full_name }}</td>
+      <td>{{ p.get_kind_display }}</td>
+      <td>{{ p.period.start_date|date:"m.Y" }}</td>
+      <td class="num">{% if p.is_cancelled %}<span class="status cancelled">{{ p.amount }} ₽</span>{% else %}{{ p.amount }} ₽{% endif %}</td>
+      <td>{{ p.get_method_display }}</td>
+      <td>{{ p.workshop.name|default:"общая" }}</td>
+      <td>{{ p.created_by.full_name }}</td>
+      <td>
+        {% if p.is_cancelled %}<span class="muted">Отменена: {{ p.cancel_reason }}</span>
+        {% else %}
+        <form method="post" action="{% url 'payroll_payout_cancel' p.pk %}" style="display:flex;gap:.5rem">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <input type="text" name="reason" placeholder="Причина отмены" required maxlength="300" style="min-height:2.5rem">
+          <button class="btn small danger" type="submit" style="min-height:2.5rem">Отменить</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="9" class="muted">Выплат нет.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "app_base.html" %}
+{% block title %}Внести выплату{% endblock %}
+{% block content %}
+<p><a href="{% url 'payroll_statement' %}?month={{ month|date:'Y-m' }}">← Ведомость</a></p>
+<h1>Внести выплату</h1>
+
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  <label for="seamstress">Швея</label>
+  <select id="seamstress" name="seamstress" required onchange="location.search='?seamstress='+this.value+'&kind={{ kind }}&month={{ month|date:'Y-m' }}'">
+    <option value="">Выберите</option>
+    {% for s in seamstresses %}<option value="{{ s.pk }}" {% if seamstress and seamstress.pk == s.pk %}selected{% endif %}>{{ s.full_name }}</option>{% endfor %}
+  </select>
+
+  <label for="kind">Вид выплаты</label>
+  <select id="kind" name="kind">
+    {% for v, l in kinds %}<option value="{{ v }}" {% if kind == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+
+  <label for="month">За период</label>
+  <select id="month" name="month">
+    {% for m in months %}<option value="{{ m|date:'Y-m' }}" {% if m == month %}selected{% endif %}>{{ m|date:"F Y" }}</option>{% endfor %}
+  </select>
+  <p class="muted">Аванс и премия вносятся в открытый период, зарплата за закрытый.</p>
+
+  {% if workshops %}
+  <label for="workshop">Какой цех платит</label>
+  <select id="workshop" name="workshop"><option value="">Общая выплата (без цеха)</option>
+    {% for w in workshops %}<option value="{{ w.pk }}" {% if workshop_id == w.pk %}selected{% endif %}>{{ w.name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+
+  {% if hint %}
+  <div class="scope">
+    <p>За {{ month|date:"F Y" }}: начислено {{ hint.accrued }} ₽{% if hint.bonus %}, премии {{ hint.bonus }} ₽{% endif %}{% if hint.carry %}, перенос {{ hint.carry }} ₽{% endif %}, выплачено {{ hint.paid }} ₽.
+    <strong>К выплате: {{ hint.remaining }} ₽.</strong></p>
+  </div>
+  {% endif %}
+
+  <label for="amount">Сумма, ₽</label>
+  <input id="amount" class="qty" type="text" inputmode="decimal" name="amount" value="{{ form.amount }}" required>
+
+  <label for="method">Способ</label>
+  <select id="method" name="method">
+    {% for v, l in methods %}<option value="{{ v }}" {% if form.method == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+
+  <label for="date">Дата выплаты</label>
+  <input id="date" type="date" name="date" value="{{ form.date }}" required>
+
+  <label for="comment">Комментарий</label>
+  <input id="comment" type="text" name="comment" maxlength="300" value="{{ form.comment }}">
+
+  {% if overpay %}
+  <div class="warn" role="alert">{{ error }}
+    <label style="font-weight:400"><input type="checkbox" name="force" value="1" style="width:1.25rem;height:1.25rem"> Всё равно выплатить (будет отрицательный остаток)</label>
+  </div>
+  {% endif %}
+  <button class="btn" type="submit">Внести выплату</button>
+</form>
+{% endblock %}

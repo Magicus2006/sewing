@@ -46,6 +46,23 @@ class Period(models.Model):
         return self.status == PeriodStatus.OPEN
 
 
+class PeriodClosure(models.Model):
+    """Закрытие расчётного периода для одного цеха: после него записи и выплаты цеха в этом месяце не меняются."""
+
+    period = models.ForeignKey(Period, on_delete=models.CASCADE, related_name="closures")
+    workshop = models.ForeignKey("org.Workshop", on_delete=models.PROTECT, related_name="+", verbose_name="Цех")
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", verbose_name="Закрыл")
+    closed_at = models.DateTimeField("Закрыт", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Закрытие периода по цеху"
+        verbose_name_plural = "Закрытия периодов по цехам"
+        constraints = [models.UniqueConstraint(fields=["period", "workshop"], name="uniq_period_workshop_closure")]
+
+    def __str__(self):
+        return f"{self.period.start_date:%m.%Y} · {self.workshop}"
+
+
 class WorkEntry(models.Model):
     """Запись выработки: швея сделала qty штук операции в бригаде.
 

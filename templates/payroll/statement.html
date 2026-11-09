@@ -1,0 +1,81 @@
+{% extends "app_base.html" %}
+{% block title %}Ведомость{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<h1>Ведомость за {{ month|date:"F Y" }}</h1>
+
+<form class="filters" method="get">
+  <div><label for="month">Месяц</label>
+    <select id="month" name="month" onchange="this.form.submit()">
+      {% for m in months %}<option value="{{ m|date:'Y-m' }}" {% if m == month %}selected{% endif %}>{{ m|date:"F Y" }}</option>{% endfor %}
+    </select></div>
+  {% if workshops %}
+  <div><label for="workshop">Цех</label>
+    <select id="workshop" name="workshop" onchange="this.form.submit()"><option value="">Все цеха</option>
+      {% for w in workshops %}<option value="{{ w.pk }}" {% if workshop_id == w.pk %}selected{% endif %}>{{ w.name }}</option>{% endfor %}
+    </select></div>
+  {% endif %}
+</form>
+
+<div class="scroll">
+<table class="t">
+  <thead><tr>
+    <th>Швея</th><th class="num">Перенос</th><th class="num">Начислено</th><th class="num">Премии</th>
+    <th class="num">Аванс</th><th class="num">Зарплата</th><th class="num">К выплате</th><th class="num">Ждёт подтверждения</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td>{{ r.seamstress.full_name }}</td>
+      <td class="num">{{ r.carry }}</td>
+      <td class="num">{{ r.accrued }}</td>
+      <td class="num">{{ r.bonus }}</td>
+      <td class="num">{{ r.advance }}</td>
+      <td class="num">{{ r.salary }}</td>
+      <td class="num"><strong>{{ r.remaining }}</strong></td>
+      <td class="num">{{ r.pending }}</td>
+      <td><a href="{% url 'payroll_pay' %}?seamstress={{ r.seamstress.pk }}&kind={% if month_finished %}salary{% else %}advance{% endif %}&month={{ month_param }}{% if workshop_id and user.is_admin_role %}&workshop={{ workshop_id }}{% endif %}">Выплатить</a></td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="9" class="muted">За этот месяц движений нет.</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if rows %}
+  <tfoot><tr>
+    <th>Итого</th><th class="num">{{ totals.carry }}</th><th class="num">{{ totals.accrued }}</th><th class="num">{{ totals.bonus }}</th>
+    <th class="num">{{ totals.advance }}</th><th class="num">{{ totals.salary }}</th><th class="num">{{ totals.remaining }}</th><th class="num">{{ totals.pending }}</th><th></th>
+  </tr></tfoot>
+  {% endif %}
+</table>
+</div>
+<p class="muted">К выплате = перенос + начислено + премии − аванс − зарплата. Начислено только по подтверждённой выработке. Отрицательный остаток (аванс больше начисленного) переносится в следующий месяц.</p>
+<p><a href="{% url 'payroll_pay' %}?month={{ month_param }}">Внести выплату</a> · <a href="{% url 'payroll_payouts' %}?month={{ month_param }}">Журнал выплат за месяц</a></p>
+
+<h2>Закрытие периода</h2>
+<p class="muted">Итоги подводятся после конца месяца. В закрытом периоде нельзя менять выработку и выплаты. Закрыть можно, когда вся выработка подтверждена.</p>
+<table class="t">
+  <thead><tr><th>Цех</th><th>Состояние</th><th>Не подтверждено</th><th></th></tr></thead>
+  <tbody>
+  {% for p in panel %}
+    <tr>
+      <td>{{ p.workshop.name }}</td>
+      <td>{% if p.closed %}<span class="status confirmed">Закрыт</span>{% else %}Открыт{% endif %}</td>
+      <td class="num">{% if p.pending %}<a href="{% url 'pending_list' %}">{{ p.pending }}</a>{% else %}0{% endif %}</td>
+      <td>
+        {% if p.closed %}
+          {% if user.is_admin_role %}
+          <form method="post" action="{% url 'payroll_close' %}">{% csrf_token %}
+            <input type="hidden" name="month" value="{{ month_param }}"><input type="hidden" name="workshop" value="{{ p.workshop.pk }}"><input type="hidden" name="action" value="reopen">
+            <button class="btn small quiet" type="submit">Открыть заново</button></form>
+          {% endif %}
+        {% elif p.can_close %}
+          <form method="post" action="{% url 'payroll_close' %}">{% csrf_token %}
+            <input type="hidden" name="month" value="{{ month_param }}"><input type="hidden" name="workshop" value="{{ p.workshop.pk }}"><input type="hidden" name="action" value="close">
+            <button class="btn small" type="submit">Закрыть период</button></form>
+        {% else %}<span class="muted">месяц ещё идёт</span>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

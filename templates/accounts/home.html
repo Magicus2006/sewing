@@ -23,18 +23,28 @@
 </div>
 {% endif %}
 
+{% if reminders %}
+<div class="warn" role="status">
+  {% for r in reminders %}<p><a href="{{ r.url }}"><strong>{{ r.text }}</strong></a></p>{% endfor %}
+</div>
+{% endif %}
+
 <h2>Разделы</h2>
 <ul class="menu">
   {% if user.is_seamstress %}
     <li><a href="{% url 'my_work' %}">Внести выработку <small>заказ, операция, количество</small></a></li>
     <li><a href="{% url 'journal_list' %}">Мои записи <small>история и статусы</small></a></li>
-    <li><span>Мои деньги <small>следующий этап</small></span></li>
+    <li><a href="{% url 'my_money' %}">Мои деньги <small>начислено, выплачено, остаток</small></a></li>
   {% else %}
     <li><a href="{% url 'pending_list' %}">На подтверждение <small>{{ nav_pending }} записей</small></a></li>
     <li><a href="{% url 'journal_add' %}">Добавить выработку <small>за швею</small></a></li>
     <li><a href="{% url 'journal_list' %}">Журнал выработки <small>по швеям и периодам</small></a></li>
     <li><a href="{% url 'order_list' %}">Заказы и прогресс <small>остатки по операциям</small></a></li>
-    <li><span>Ведомость и выплаты <small>следующий этап</small></span></li>
+    {% if user.is_admin_role or user.is_chief %}
+    <li><a href="{% url 'payroll_statement' %}">Ведомость <small>начисления и закрытие периода</small></a></li>
+    <li><a href="{% url 'payroll_pay' %}">Внести выплату <small>аванс, зарплата, премия</small></a></li>
+    <li><a href="{% url 'payroll_payouts' %}">Журнал выплат <small>история и отмена</small></a></li>
+    {% endif %}
   {% endif %}
   {% if user.is_admin_role %}<li><a href="/admin/">Администрирование <small>цеха, бригады, пользователи, заказы</small></a></li>{% endif %}
 </ul>

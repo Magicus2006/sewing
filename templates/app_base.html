@@ -5,15 +5,20 @@
   <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Выйти</button></form>
 </header>
 <nav class="nav" aria-label="Разделы">
-  {% url 'home' as u_home %}{% url 'my_work' as u_my %}{% url 'journal_list' as u_j %}{% url 'pending_list' as u_p %}{% url 'order_list' as u_o %}
+  {% url 'home' as u_home %}{% url 'my_work' as u_my %}{% url 'journal_list' as u_j %}{% url 'pending_list' as u_p %}{% url 'order_list' as u_o %}{% url 'my_money' as u_m %}{% url 'payroll_statement' as u_s %}{% url 'payroll_payouts' as u_pp %}
   <a href="{{ u_home }}" {% if request.path == u_home %}aria-current="page"{% endif %}>Главная</a>
   {% if user.is_seamstress %}
     <a href="{{ u_my }}" {% if '/my/' in request.path %}aria-current="page"{% endif %}>Моя выработка</a>
     <a href="{{ u_j }}" {% if request.path == u_j %}aria-current="page"{% endif %}>Мои записи</a>
+    <a href="{{ u_m }}" {% if request.path == u_m %}aria-current="page"{% endif %}>Мои деньги</a>
   {% else %}
     <a href="{{ u_j }}" {% if request.path == u_j or '/journal/add' in request.path %}aria-current="page"{% endif %}>Журнал</a>
     <a href="{{ u_p }}" {% if request.path == u_p %}aria-current="page"{% endif %}>На подтверждение{% if nav_pending %}<span class="badge">{{ nav_pending }}</span>{% endif %}</a>
     <a href="{{ u_o }}" {% if '/orders/' in request.path %}aria-current="page"{% endif %}>Заказы</a>
+    {% if user.is_admin_role or user.is_chief %}
+    <a href="{{ u_s }}" {% if request.path == u_s or '/payroll/pay' in request.path %}aria-current="page"{% endif %}>Ведомость</a>
+    <a href="{{ u_pp }}" {% if '/payroll/payouts' in request.path %}aria-current="page"{% endif %}>Выплаты</a>
+    {% endif %}
   {% endif %}
 </nav>
 <main class="{% block main_class %}{% endblock %}">

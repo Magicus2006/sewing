@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AuditLog, Period, WorkEntry
+from .models import AuditLog, Period, PeriodClosure, WorkEntry
 
 
 @admin.register(WorkEntry)
@@ -58,3 +58,15 @@ class PeriodAdmin(admin.ModelAdmin):
         if obj.status == "open":
             obj.closed_by, obj.closed_at = None, None
         super().save_model(request, obj, form, change)
+
+
+@admin.register(PeriodClosure)
+class PeriodClosureAdmin(admin.ModelAdmin):
+    list_display = ("period", "workshop", "closed_by", "closed_at")
+    list_filter = ("workshop",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

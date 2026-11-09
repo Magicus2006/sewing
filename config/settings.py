@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     "accounts",
     "production",
     "journal",
+    "payroll",
 ]
 
 MIDDLEWARE = [

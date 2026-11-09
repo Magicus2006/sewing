@@ -1,0 +1,48 @@
+{% extends "app_base.html" %}
+{% block title %}Мои деньги{% endblock %}
+{% block content %}
+<h1>Мои деньги</h1>
+<form class="filters" method="get">
+  <div><label for="month">Месяц</label>
+    <select id="month" name="month" onchange="this.form.submit()">
+      {% for h in history %}<option value="{{ h.month|date:'Y-m' }}" {% if h.month == month %}selected{% endif %}>{{ h.month|date:"F Y" }}</option>{% endfor %}
+    </select></div>
+</form>
+
+<div class="sum">
+  <div><b>{{ current.remaining }} ₽</b> к выплате</div>
+  <div><b>{{ current.accrued }} ₽</b> начислено</div>
+  <div><b>{{ current.paid }} ₽</b> выплачено</div>
+</div>
+<table class="t">
+  {% if current.carry %}<tr><th>Перенос из прошлых месяцев</th><td class="num">{{ current.carry }} ₽</td></tr>{% endif %}
+  <tr><th>Начислено за выработку</th><td class="num">{{ current.accrued }} ₽</td></tr>
+  {% if current.bonus %}<tr><th>Премии</th><td class="num">{{ current.bonus }} ₽</td></tr>{% endif %}
+  <tr><th>Аванс</th><td class="num">{{ current.advance }} ₽</td></tr>
+  <tr><th>Зарплата</th><td class="num">{{ current.salary }} ₽</td></tr>
+  <tr><th>Ждёт подтверждения мастером</th><td class="num">{{ pending }} ₽</td></tr>
+</table>
+<p class="muted">В «Начислено» входит только подтверждённая выработка. Если сумма к выплате отрицательная, аванс был больше начисленного, и остаток вычтется из следующего месяца.</p>
+
+<h2>Выплаты за {{ month|date:"F Y" }}</h2>
+<ul class="rows">
+  {% for p in payouts %}
+  <li class="row-static"><span class="line"><strong>{{ p.get_kind_display }} · {{ p.amount }} ₽</strong><span class="muted">{{ p.pay_date|date:"d.m.Y" }}</span></span>
+    <span class="meta">{{ p.get_method_display }}{% if p.comment %} · {{ p.comment }}{% endif %}</span></li>
+  {% empty %}
+  <li class="row-static muted">Выплат за этот месяц нет.</li>
+  {% endfor %}
+</ul>
+
+<h2>По месяцам</h2>
+<div class="scroll">
+<table class="t">
+  <thead><tr><th>Месяц</th><th class="num">Начислено</th><th class="num">Выплачено</th><th class="num">К выплате</th></tr></thead>
+  <tbody>
+  {% for h in history %}
+    <tr><td><a href="?month={{ h.month|date:'Y-m' }}">{{ h.month|date:"F Y" }}</a></td><td class="num">{{ h.accrued }}</td><td class="num">{{ h.paid }}</td><td class="num">{{ h.remaining }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

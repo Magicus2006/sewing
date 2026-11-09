@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from org.scope import visible_brigades, visible_seamstresses
+from payroll.services import reminders
 from production.scope import visible_orders
 
 from . import throttle
@@ -159,5 +160,6 @@ def home(request):
         "seamstress_count": visible_seamstresses(user).count(),
         "order_count": visible_orders(user).count(),
         "brigades": list(visible_brigades(user).select_related("workshop")),
+        "reminders": reminders(user),
     }
     return render(request, "accounts/home.html", context)

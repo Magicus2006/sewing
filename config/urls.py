@@ -15,6 +15,7 @@ urlpatterns = [
     path("orders/", prod.order_list, name="order_list"),
     path("orders/<int:pk>/", prod.order_detail, name="order_detail"),
     path("", include("journal.urls")),
+    path("", include("payroll.urls")),
     path("manifest.webmanifest", pwa.manifest),
     path("sw.js", pwa.service_worker),
     path("admin/", admin.site.urls),
