@@ -18,10 +18,10 @@ BRANCH="main"
 APP_DIR="/opt/shveya"
 DOMAIN=""
 EMAIL=""
-TZ_NAME="Europe/Moscow"
+TZ_NAME=""
 ADMIN_PHONE=""
 ADMIN_NAME="Администратор"
-PORT=8000
+PORT=""
 FIREWALL=0
 USE_CERTBOT=1
 TOUCH_NGINX=1
@@ -31,10 +31,12 @@ usage() {
 Параметры:
   --domain ДОМЕН        домен сайта
   --email АДРЕС         почта для сертификата Let's Encrypt (нужна вместе с --domain)
-  --timezone ЗОНА       часовой пояс цеха, по умолчанию Europe/Moscow
+  --timezone ЗОНА       часовой пояс цеха, по умолчанию Europe/Moscow (при обновлении берётся из .env)
   --admin-phone ТЕЛЕФОН телефон первого администратора (цифры)
   --admin-name ИМЯ      имя первого администратора
   --port ПОРТ           локальный порт приложения, по умолчанию 8000 (слушает только 127.0.0.1)
+При повторном запуске параметры домена, почты, часового пояса и порта берутся из /opt/shveya/.env,
+поэтому обновление выполняется без параметров: sudo -E bash scripts/deploy.sh
   --branch ВЕТКА        ветка репозитория, по умолчанию main
   --skip-nginx          не трогать nginx вообще: скрипт напечатает блок для вашей конфигурации
   --no-certbot          не выпускать сертификат (у вас свой способ получения HTTPS)
@@ -65,6 +67,25 @@ done
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
 
+env_get() { # значение ключа из существующего .env (пусто, если нет)
+  [ -f "$APP_DIR/.env" ] || return 0
+  grep -m1 "^$1=" "$APP_DIR/.env" | cut -d= -f2- || true
+}
+
+# Повторный запуск без параметров: берём прежние настройки из .env, чтобы ничего не сбросить.
+if [ -f "$APP_DIR/.env" ]; then
+  [ -n "$DOMAIN" ] || DOMAIN="$(env_get DEPLOY_DOMAIN)"
+  if [ -z "$DOMAIN" ]; then
+    first_host="$(env_get ALLOWED_HOSTS | cut -d, -f1)"
+    case "$first_host" in ''|'*'|127.0.0.1|localhost) ;; *) DOMAIN="$first_host" ;; esac
+  fi
+  [ -n "$EMAIL" ] || EMAIL="$(env_get DEPLOY_EMAIL)"
+  [ -n "$TZ_NAME" ] || TZ_NAME="$(env_get TIME_ZONE)"
+  [ -n "$PORT" ] || PORT="$(env_get WEB_PORT)"
+fi
+TZ_NAME="${TZ_NAME:-Europe/Moscow}"
+PORT="${PORT:-8000}"
+
 [ "$(id -u)" -eq 0 ] || die "запустите от root: sudo -E bash deploy.sh ..."
 [ -r /etc/os-release ] || die "не удалось определить систему"
 . /etc/os-release
@@ -73,7 +94,8 @@ case "${ID:-}" in
   *) die "поддерживаются только Ubuntu и Debian (найдено: ${ID:-неизвестно})" ;;
 esac
 case "$PORT" in ''|*[!0-9]*) die "порт должен быть числом" ;; esac
-if [ -n "$DOMAIN" ] && [ "$USE_CERTBOT" -eq 1 ] && [ "$TOUCH_NGINX" -eq 1 ] && [ -z "$EMAIL" ]; then
+if [ -n "$DOMAIN" ] && [ "$USE_CERTBOT" -eq 1 ] && [ "$TOUCH_NGINX" -eq 1 ] && [ -z "$EMAIL" ] \
+    && [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then
   die "для --domain укажите --email (или добавьте --no-certbot)"
 fi
 
@@ -147,7 +169,8 @@ fi
 # --- 2. код ---
 if [ -d "$APP_DIR/.git" ]; then
   log "Обновляю код из GitHub"
-  git_auth -C "$APP_DIR" fetch origin "$BRANCH"
+  git_auth -C "$APP_DIR" fetch origin "$BRANCH" \
+    || die "не удалось получить код из GitHub. Для приватного репозитория задайте токен: export GITHUB_TOKEN=..."
   git -C "$APP_DIR" checkout "$BRANCH"
   git -C "$APP_DIR" reset --hard "origin/$BRANCH"
   FIRST_INSTALL=0
@@ -174,6 +197,8 @@ if [ ! -f "$APP_DIR/.env" ]; then
 fi
 set_env TIME_ZONE "$TZ_NAME"
 set_env WEB_PORT "$PORT"
+[ -z "$DOMAIN" ] || set_env DEPLOY_DOMAIN "$DOMAIN"
+[ -z "$EMAIL" ] || set_env DEPLOY_EMAIL "$EMAIL"
 if [ -n "$DOMAIN" ]; then
   # 127.0.0.1 и localhost нужны для проверки запуска изнутри сервера; снаружи приложение доступно только через nginx
   set_env ALLOWED_HOSTS "${DOMAIN},127.0.0.1,localhost"
@@ -229,31 +254,36 @@ if [ "$TOUCH_NGINX" -eq 0 ] || { [ -z "$DOMAIN" ] && [ "$NGINX_FRESH" -eq 0 ]; }
   echo "Cookie помечены как защищённые: сайт должен открываться по https. Если пока по http, выполните:"
   echo "  sed -i 's/^SECURE_COOKIES=.*/SECURE_COOKIES=0/' ${APP_DIR}/.env && docker compose -f ${APP_DIR}/docker-compose.yml up -d"
 else
-  log "Добавляю сайт в nginx (существующие сайты не меняю)"
   if [ -d /etc/nginx/sites-enabled ]; then
     CONF=/etc/nginx/sites-available/shveya
-    nginx_block > "$CONF"
-    ln -sf "$CONF" /etc/nginx/sites-enabled/shveya
   else
     CONF=/etc/nginx/conf.d/shveya.conf
+  fi
+  if [ -f "$CONF" ] && grep -q ssl_certificate "$CONF"; then
+    log "nginx уже настроен с HTTPS, не меняю"
+    set_env SECURE_COOKIES 1
+    docker compose up -d
+  else
+    log "Добавляю сайт в nginx (существующие сайты не меняю)"
     nginx_block > "$CONF"
-  fi
-  [ "$NGINX_FRESH" -eq 1 ] && rm -f /etc/nginx/sites-enabled/default
-  if ! nginx -t; then
-    rm -f "$CONF" /etc/nginx/sites-enabled/shveya
-    die "конфигурация nginx не прошла проверку, изменения отменены. Используйте --skip-nginx и добавьте блок вручную."
-  fi
-  systemctl reload nginx
+    if [ -d /etc/nginx/sites-enabled ]; then ln -sf "$CONF" /etc/nginx/sites-enabled/shveya; fi
+    [ "$NGINX_FRESH" -eq 1 ] && rm -f /etc/nginx/sites-enabled/default
+    if ! nginx -t; then
+      rm -f "$CONF" /etc/nginx/sites-enabled/shveya
+      die "конфигурация nginx не прошла проверку, изменения отменены. Используйте --skip-nginx и добавьте блок вручную."
+    fi
+    systemctl reload nginx
 
-  if [ -n "$DOMAIN" ] && [ "$USE_CERTBOT" -eq 1 ]; then
-    log "Получаю сертификат Let's Encrypt"
-    if certbot --nginx -d "$DOMAIN" -m "$EMAIL" --agree-tos --no-eff-email --redirect --non-interactive; then
-      set_env SECURE_COOKIES 1
-      docker compose up -d
-    else
-      set_env SECURE_COOKIES 0
-      docker compose up -d
-      echo "Сертификат не получен: проверьте DNS домена и запустите скрипт ещё раз. Пока сайт работает по http."
+    if [ -n "$DOMAIN" ] && [ "$USE_CERTBOT" -eq 1 ]; then
+      log "Получаю сертификат Let's Encrypt"
+      if certbot --nginx -d "$DOMAIN" -m "$EMAIL" --agree-tos --no-eff-email --redirect --non-interactive; then
+        set_env SECURE_COOKIES 1
+        docker compose up -d
+      else
+        set_env SECURE_COOKIES 0
+        docker compose up -d
+        echo "Сертификат не получен: проверьте DNS домена и запустите скрипт ещё раз. Пока сайт работает по http."
+      fi
     fi
   fi
 fi
