@@ -15,7 +15,8 @@
   {% endfor %}
 </ul>
 
-<h2>Мои записи за сегодня и вчера</h2>
+<h2>Мои записи за этот месяц</h2>
+<p><a href="{% url 'journal_list' %}">Все записи и другие месяцы</a></p>
 <ul class="rows">
   {% for e in entries %}
   <li><a class="row" href="{% url 'entry_detail' e.pk %}">

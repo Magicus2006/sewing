@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from functools import wraps
 
@@ -62,8 +62,8 @@ def my_work(request):
         .order_by("order__due_date", "order__title", "name")
     )
     today = timezone.localdate()
-    todays = visible_entries(user).filter(entry_date__gte=today - timedelta(days=1)).order_by("-entry_date", "-id")[:30]
-    return render(request, "journal/my_work.html", {"items": items, "entries": todays, "today": today})
+    recent = visible_entries(user).filter(entry_date__gte=today.replace(day=1)).order_by("-entry_date", "-id")[:30]
+    return render(request, "journal/my_work.html", {"items": items, "entries": recent, "today": today})
 
 
 def _item_for_seamstress(request, item_id):
@@ -97,11 +97,13 @@ def my_op(request, op_id):
     selected_brigade = last.brigade_id if last else my_brigades[0].pk
     error = None
     qty_value = ""
+    date_value = timezone.localdate().isoformat()
     if request.method == "POST":
         qty_value = request.POST.get("qty", "")
+        date_value = request.POST.get("date") or date_value
         brigade = next((b for b in my_brigades if str(b.pk) == request.POST.get("brigade", "")), None)
         selected_brigade = brigade.pk if brigade else selected_brigade
-        entry_date = timezone.localdate() - timedelta(days=1 if request.POST.get("day") == "yesterday" else 0)
+        entry_date = _parse_date(request.POST.get("date"), timezone.localdate())
         try:
             if brigade is None:
                 raise ValidationError("Выберите бригаду.")
@@ -116,7 +118,8 @@ def my_op(request, op_id):
         request,
         "journal/my_op.html",
         {"op": op, "item": item, "brigades": my_brigades, "selected_brigade": selected_brigade,
-         "totals": totals, "error": error, "qty_value": qty_value},
+         "totals": totals, "error": error, "qty_value": qty_value,
+         "date_value": date_value, "today": timezone.localdate()},
     )
 
 

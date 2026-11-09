@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils import timezone
 
 from journal import services
-from journal.models import AuditLog, EntryStatus, WorkEntry
+from journal.models import AuditLog, EntryStatus, Period, PeriodStatus, WorkEntry
 from production.models import Client, Order, OrderStatus, ProductTemplate, TemplateOperation
 from production.services import add_item_from_template
 
@@ -103,14 +103,43 @@ def test_invalid_qty(users, org, op1, qty):
         services.create_entry(users["master"], org["anna"], org["b1"], op1, qty)
 
 
-def test_dates(users, org, op1):
+def test_dates_any_day_in_open_period(users, org, op1):
     today = timezone.localdate()
     with pytest.raises(ValidationError, match="будущем"):
         services.create_entry(users["master"], org["anna"], org["b1"], op1, 1, today + timedelta(days=1))
-    services.create_entry(users["seamstress"], org["anna"], org["b1"], op1, 1, today - timedelta(days=1))
-    with pytest.raises(ValidationError, match="сегодня и вчера"):
-        services.create_entry(users["seamstress"], org["anna"], org["b1"], op1, 1, today - timedelta(days=2))
-    services.create_entry(users["master"], org["anna"], org["b1"], op1, 1, today - timedelta(days=20))
+    # швея вносит за любую дату, пока период открыт, в том числе давнюю
+    old = today - timedelta(days=200)
+    e = services.create_entry(users["seamstress"], org["anna"], org["b1"], op1, 1, old)
+    assert e.entry_date == old and e.status == EntryStatus.PENDING
+
+
+def test_closed_period_blocks_everything(users, org, op1):
+    day = timezone.localdate() - timedelta(days=70)
+    entry = services.create_entry(users["seamstress"], org["anna"], org["b1"], op1, 2, day)
+    period = Period.for_date(day)
+    period.status = PeriodStatus.CLOSED
+    period.save()
+    with pytest.raises(ValidationError, match="закрыт"):
+        services.create_entry(users["seamstress"], org["anna"], org["b1"], op1, 1, day)
+    with pytest.raises(ValidationError, match="закрыт"):
+        services.create_entry(users["admin"], org["anna"], org["b1"], op1, 1, day)
+    with pytest.raises(ValidationError, match="закрыт"):
+        services.update_entry_qty(users["admin"], entry.pk, 3)
+    with pytest.raises(ValidationError, match="закрыт"):
+        services.cancel_entry(users["master"], entry.pk, "ошибка")
+    assert services.confirm_entries(users["master"], [entry.pk]) == 0
+    entry.refresh_from_db()
+    assert entry.status == EntryStatus.PENDING and entry.qty == 2
+    # текущий период по-прежнему открыт
+    services.create_entry(users["seamstress"], org["anna"], org["b1"], op1, 1)
+
+
+def test_period_is_calendar_month(db):
+    from datetime import date
+
+    p = Period.for_date(date(2026, 2, 17))
+    assert (p.start_date, p.end_date) == (date(2026, 2, 1), date(2026, 2, 28))
+    assert Period.for_date(date(2026, 2, 3)).pk == p.pk
 
 
 def test_shipped_order_rejects_entries(users, org, op1, item):

@@ -20,10 +20,9 @@
   <label for="qty">Сколько штук</label>
   <input id="qty" class="qty" name="qty" type="number" inputmode="numeric" min="1" step="1" value="{{ qty_value }}" required autofocus>
 
-  <div class="days" role="radiogroup" aria-label="Когда сделано">
-    <label><input type="radio" name="day" value="today" checked> Сегодня</label>
-    <label><input type="radio" name="day" value="yesterday"> Вчера</label>
-  </div>
+  <label for="date">Дата</label>
+  <input id="date" type="date" name="date" value="{{ date_value }}" max="{{ today|date:'Y-m-d' }}" required>
+  <p class="muted">Можно указать любую дату, пока расчётный период открыт.</p>
   <button class="btn" type="submit">Записать</button>
 </form>
 {% endblock %}

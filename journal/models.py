@@ -1,3 +1,5 @@
+import calendar
+
 from django.conf import settings
 from django.db import models
 
@@ -6,6 +8,42 @@ class EntryStatus(models.TextChoices):
     PENDING = "pending", "На проверке"
     CONFIRMED = "confirmed", "Подтверждено"
     CANCELLED = "cancelled", "Отменено"
+
+
+class PeriodStatus(models.TextChoices):
+    OPEN = "open", "Открыт"
+    CLOSED = "closed", "Закрыт"
+
+
+class Period(models.Model):
+    """Расчётный период равен календарному месяцу. Создаётся автоматически по дате записи."""
+
+    start_date = models.DateField("Начало", unique=True)
+    end_date = models.DateField("Конец")
+    status = models.CharField("Статус", max_length=6, choices=PeriodStatus.choices, default=PeriodStatus.OPEN)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+", verbose_name="Закрыл"
+    )
+    closed_at = models.DateTimeField("Закрыт", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Расчётный период"
+        verbose_name_plural = "Расчётные периоды"
+        ordering = ["-start_date"]
+
+    def __str__(self):
+        return f"{self.start_date:%m.%Y} ({self.get_status_display()})"
+
+    @classmethod
+    def for_date(cls, day):
+        start = day.replace(day=1)
+        end = day.replace(day=calendar.monthrange(day.year, day.month)[1])
+        period, _ = cls.objects.get_or_create(start_date=start, defaults={"end_date": end})
+        return period
+
+    @property
+    def is_open(self):
+        return self.status == PeriodStatus.OPEN
 
 
 class WorkEntry(models.Model):

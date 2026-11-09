@@ -36,7 +36,7 @@ def test_seamstress_four_step_flow(client, users, org, item):
     assert client.get(reverse("my_item", args=[item.pk])).status_code == 200
     op = item.operations.get(seq=1)
     assert client.get(reverse("my_op", args=[op.pk])).status_code == 200
-    resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "4", "day": "today"})
+    resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "4", "date": ""})
     assert resp.status_code == 302 and resp.url == reverse("my_work")
     entry = WorkEntry.objects.get()
     assert entry.status == EntryStatus.PENDING and entry.qty == 4 and entry.brigade == org["b1"]
@@ -45,7 +45,7 @@ def test_seamstress_four_step_flow(client, users, org, item):
 def test_seamstress_overrun_shows_error(client, users, org, item):
     login(client, users["seamstress"])
     op = item.operations.get(seq=1)
-    resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "99", "day": "today"})
+    resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "99", "date": ""})
     assert resp.status_code == 200 and "осталось 10" in resp.content.decode()
     assert not WorkEntry.objects.exists()
 
@@ -159,3 +159,33 @@ def test_rates_unchanged_after_qty_change_in_order_page(client, users, org, item
     login(client, users["admin"])
     client.post(reverse("order_detail", args=[item.order.pk]), {"status": "new", f"qty_{item.pk}": "275"})
     assert list(item.operations.order_by("seq").values_list("rate", flat=True)) == before
+
+
+def test_seamstress_can_enter_old_date_while_period_open(client, users, org, item):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    login(client, users["seamstress"])
+    op = item.operations.get(seq=1)
+    old = (timezone.localdate() - timedelta(days=45)).isoformat()
+    resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "2", "date": old})
+    assert resp.status_code == 302
+    assert str(WorkEntry.objects.get().entry_date) == old
+
+
+def test_seamstress_blocked_in_closed_period(client, users, org, item):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from journal.models import Period, PeriodStatus
+
+    day = timezone.localdate() - timedelta(days=45)
+    Period.for_date(day)
+    Period.objects.filter(start_date=day.replace(day=1)).update(status=PeriodStatus.CLOSED)
+    login(client, users["seamstress"])
+    op = item.operations.get(seq=1)
+    resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "2", "date": day.isoformat()})
+    assert resp.status_code == 200 and "закрыт" in resp.content.decode()
+    assert not WorkEntry.objects.exists()

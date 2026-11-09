@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AuditLog, WorkEntry
+from .models import AuditLog, Period, WorkEntry
 
 
 @admin.register(WorkEntry)
@@ -34,3 +34,27 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Period)
+class PeriodAdmin(admin.ModelAdmin):
+    """До появления экрана закрытия периода (этап 4) закрыть месяц можно здесь."""
+
+    list_display = ("start_date", "end_date", "status", "closed_by", "closed_at")
+    list_filter = ("status",)
+    readonly_fields = ("start_date", "end_date", "closed_by", "closed_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        from django.utils import timezone
+
+        if obj.status == "closed" and not obj.closed_at:
+            obj.closed_by, obj.closed_at = request.user, timezone.now()
+        if obj.status == "open":
+            obj.closed_by, obj.closed_at = None, None
+        super().save_model(request, obj, form, change)

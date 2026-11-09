@@ -1,6 +1,3 @@
-from datetime import timedelta
-from decimal import Decimal
-
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Sum
@@ -8,11 +5,8 @@ from django.utils import timezone
 
 from production.models import ItemOperation, Order, OrderStatus
 
-from .models import AuditLog, EntryStatus, WorkEntry
+from .models import AuditLog, EntryStatus, Period, WorkEntry
 from .scope import can_enter_for, manageable_entries, visible_entries
-
-SEAMSTRESS_BACKDATE_DAYS = 1  # швея вносит за сегодня и вчера
-
 
 class OverrunError(ValidationError):
     """Количество больше остатка по операции. Админ и начальник цеха могут сохранить после подтверждения."""
@@ -21,6 +15,16 @@ class OverrunError(ValidationError):
         super().__init__(f"По операции осталось {remaining} шт., вы вносите {qty}.")
         self.remaining = remaining
         self.qty = qty
+
+
+def ensure_period_open(day):
+    """Выработку можно вносить и менять, пока расчётный период (месяц) открыт."""
+    period = Period.for_date(day)
+    if not period.is_open:
+        raise ValidationError(
+            f"Период {day:%m.%Y} закрыт. Внесите исправление в текущем открытом периоде или обратитесь к администратору."
+        )
+    return period
 
 
 def audit(user, row, action, old=None, new=None):
@@ -147,8 +151,7 @@ def create_entry(user, seamstress, brigade, item_operation, qty, entry_date=None
     entry_date = entry_date or today
     if entry_date > today:
         raise ValidationError("Дата не может быть в будущем.")
-    if user.role == "seamstress" and entry_date < today - timedelta(days=SEAMSTRESS_BACKDATE_DAYS):
-        raise ValidationError("Швея может внести выработку только за сегодня и вчера. Обратитесь к мастеру.")
+    ensure_period_open(entry_date)
 
     # блокируем строки операции, чтобы два ввода подряд не превысили остаток
     ItemOperation.objects.select_for_update().get(pk=item_operation.pk)
@@ -181,6 +184,7 @@ def confirm_entries(user, entry_ids):
     """Подтверждает записи в области видимости. Возвращает число подтверждённых."""
     entries = list(manageable_entries(user).select_for_update().filter(pk__in=entry_ids, status=EntryStatus.PENDING))
     orders = set()
+    entries = [e for e in entries if Period.for_date(e.entry_date).is_open]
     for entry in entries:
         old = _snapshot(entry)
         entry.status = EntryStatus.CONFIRMED
@@ -202,6 +206,7 @@ def _editable_entry(user, entry_id):
         entry = manageable_entries(user).filter(pk=entry_id).exclude(status=EntryStatus.CANCELLED).first()
     if entry is None:
         raise PermissionDenied("Эту запись нельзя изменить.")
+    ensure_period_open(entry.entry_date)
     return entry
 
 
