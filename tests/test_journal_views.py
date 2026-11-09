@@ -189,3 +189,26 @@ def test_seamstress_blocked_in_closed_period(client, users, org, item):
     resp = client.post(reverse("my_op", args=[op.pk]), {"brigade": org["b1"].pk, "qty": "2", "date": day.isoformat()})
     assert resp.status_code == 200 and "закрыт" in resp.content.decode()
     assert not WorkEntry.objects.exists()
+
+
+def test_my_work_shows_earnings(client, users, org, item):
+    op = item.operations.get(seq=1)
+    e1 = services.create_entry(users["seamstress"], org["anna"], org["b1"], op, 4)   # на проверке
+    e2 = services.create_entry(users["seamstress"], org["anna"], org["b1"], op, 3)
+    services.confirm_entries(users["master"], [e2.pk])
+    cancelled = services.create_entry(users["seamstress"], org["anna"], org["b1"], op, 1)
+    services.cancel_entry(users["seamstress"], cancelled.pk)
+    e1.refresh_from_db(); e2.refresh_from_db()
+    login(client, users["seamstress"])
+    resp = client.get(reverse("my_work"))
+    assert resp.context["earned_confirmed"] == e2.amount
+    assert resp.context["earned_pending"] == e1.amount
+    assert resp.context["earned_today"] == e1.amount + e2.amount
+    html = resp.content.decode()
+    assert "начислено в этом месяце" in html and "ждёт подтверждения" in html
+
+
+def test_my_work_earnings_zero_without_entries(client, users, org, item):
+    login(client, users["seamstress"])
+    resp = client.get(reverse("my_work"))
+    assert resp.context["earned_confirmed"] == 0 and resp.context["earned_pending"] == 0

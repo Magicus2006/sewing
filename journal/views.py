@@ -62,8 +62,22 @@ def my_work(request):
         .order_by("order__due_date", "order__title", "name")
     )
     today = timezone.localdate()
+    month_entries = visible_entries(user).filter(entry_date__gte=today.replace(day=1)).exclude(status=EntryStatus.CANCELLED)
+    by_status = {r["status"]: r["total"] or Decimal("0") for r in month_entries.values("status").annotate(total=Sum("amount"))}
+    today_total = month_entries.filter(entry_date=today).aggregate(t=Sum("amount"))["t"] or Decimal("0")
     recent = visible_entries(user).filter(entry_date__gte=today.replace(day=1)).order_by("-entry_date", "-id")[:30]
-    return render(request, "journal/my_work.html", {"items": items, "entries": recent, "today": today})
+    return render(
+        request,
+        "journal/my_work.html",
+        {
+            "items": items,
+            "entries": recent,
+            "today": today,
+            "earned_confirmed": by_status.get(EntryStatus.CONFIRMED, Decimal("0")),
+            "earned_pending": by_status.get(EntryStatus.PENDING, Decimal("0")),
+            "earned_today": today_total,
+        },
+    )
 
 
 def _item_for_seamstress(request, item_id):

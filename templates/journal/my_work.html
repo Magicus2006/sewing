@@ -1,7 +1,18 @@
 {% extends "app_base.html" %}
 {% block title %}Моя выработка{% endblock %}
 {% block content %}
-<h1>Что вы сделали?</h1>
+<h1>Моя выработка</h1>
+
+<section aria-label="Заработок за {{ today|date:'F Y' }}">
+  <div class="sum">
+    <div><b>{{ earned_confirmed }} ₽</b> начислено в этом месяце</div>
+    <div><b>{{ earned_pending }} ₽</b> ждёт подтверждения</div>
+    <div><b>{{ earned_today }} ₽</b> сегодня</div>
+  </div>
+  <p class="muted">Сумма по подтверждённой выработке по расценкам операций. В зарплату идёт после подтверждения мастером.</p>
+</section>
+
+<h2>Что вы сделали?</h2>
 <p class="muted">Выберите заказ и изделие.</p>
 
 <ul class="rows">
