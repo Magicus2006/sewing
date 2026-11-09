@@ -35,13 +35,33 @@ class ItemOperationInline(admin.TabularInline):
 
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):
-    list_display = ("name", "order", "qty", "customer_price")
+    list_display = ("name", "order", "qty", "customer_price", "operations_count")
     inlines = [ItemOperationInline]
+    actions = ["fill_from_techcard"]
+
+    @admin.display(description="Операций")
+    def operations_count(self, obj):
+        return obj.operations.count()
+
+    @admin.action(description="Заполнить операции из техкарты (только изделиям без операций)")
+    def fill_from_techcard(self, request, queryset):
+        filled = skipped = 0
+        for item in queryset:
+            if item.operations.exists() or not item.template_id:
+                skipped += 1
+                continue
+            copy_template_operations(item)
+            try:
+                recalculate_item(item)
+            except CalcError as exc:
+                messages.error(request, f"{item}: расценки не посчитаны: {exc}")
+            filled += 1
+        messages.success(request, f"Заполнено изделий: {filled}. Пропущено (операции уже есть или не выбрана техкарта): {skipped}.")
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         item = form.instance
-        if not change and item.template_id and not item.operations.exists():
+        if item.template_id and not item.operations.exists():
             copy_template_operations(item)  # операции берутся из выбранной техкарты
         try:
             recalculate_item(form.instance)

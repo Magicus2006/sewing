@@ -12,6 +12,8 @@
     <span class="meta">Осталось {{ p.remaining }} из {{ item.qty }}{% if p.pending %} · на проверке {{ p.pending }}{% endif %}</span>
     <span class="bar"><i style="width: {{ p.percent }}%"></i></span>
   </a></li>
+  {% empty %}
+  <li class="row-static muted">У этого изделия пока нет операций. Сообщите мастеру или администратору: нужно заполнить техкарту.</li>
   {% endfor %}
 </ul>
 {% endblock %}

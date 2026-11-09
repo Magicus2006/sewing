@@ -138,3 +138,27 @@ def test_admin_orderitem_add_copies_techcard_operations(admin_client, techcard, 
     assert item.operations.count() == 3
     assert item.operations.get(seq=2).rate == D("5.00")
     assert item.operations.get(seq=1).rate > 0
+
+
+def test_admin_action_fills_operations_for_existing_item(admin_client, techcard, order):
+    item = OrderItem.objects.create(order=order, template=techcard, name="Брюки", qty=300,
+                                    customer_price=D("370"), tax_pct=D("8"), cutting_cost=D("15"))
+    assert item.operations.count() == 0
+    resp = admin_client.post(reverse("admin:production_orderitem_changelist"),
+                             {"action": "fill_from_techcard", "_selected_action": [item.pk]})
+    assert resp.status_code == 302
+    assert item.operations.count() == 3 and item.operations.get(seq=2).rate == D("5.00")
+
+
+def test_action_skips_item_without_techcard_or_with_operations(admin_client, techcard, order):
+    bare = OrderItem.objects.create(order=order, name="Без техкарты", qty=1, customer_price=D("100"))
+    admin_client.post(reverse("admin:production_orderitem_changelist"),
+                      {"action": "fill_from_techcard", "_selected_action": [bare.pk]})
+    assert bare.operations.count() == 0
+
+
+def test_seamstress_sees_hint_when_item_has_no_operations(client, users, org, order):
+    item = OrderItem.objects.create(order=order, name="Брюки", qty=300, customer_price=D("370"))
+    client.force_login(users["seamstress"])
+    html = client.get(reverse("my_item", args=[item.pk])).content.decode()
+    assert "нет операций" in html
