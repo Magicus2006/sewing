@@ -1,0 +1,23 @@
+{% extends "app_base.html" %}
+{% block title %}Зарплата за период{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="{% url 'reports_index' %}">← Отчёты</a></p>
+<h1>Зарплата за период</h1>
+<form class="filters" method="get">
+  <div><label for="from">С</label><input id="from" type="date" name="from" value="{{ date_from|date:'Y-m-d' }}"></div>
+  <div><label for="to">По</label><input id="to" type="date" name="to" value="{{ date_to|date:'Y-m-d' }}"></div>
+  <div><label for="workshop">Цех</label><select id="workshop" name="workshop"><option value="">Все</option>
+    {% for w in workshops %}<option value="{{ w.pk }}" {% if workshop_id == w.pk %}selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></div>
+  <div><button class="btn" type="submit">Показать</button></div>
+</form>
+<p><a href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if workshop_id %}&workshop={{ workshop_id }}{% endif %}&export=xlsx">Скачать Excel</a></p>
+<div class="scroll"><table class="t">
+  <thead><tr><th>Швея</th><th class="num">Штук (подтверждено)</th><th class="num">Начислено</th><th class="num">Ждёт подтверждения</th></tr></thead>
+  <tbody>
+  {% for r in rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.pieces }}</td><td class="num">{{ r.confirmed }}</td><td class="num">{{ r.pending }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="muted">За период выработки нет.</td></tr>{% endfor %}
+  </tbody>
+  {% if rows %}<tfoot><tr><th>Итого</th><th class="num">{{ totals.pieces }}</th><th class="num">{{ totals.confirmed }}</th><th class="num">{{ totals.pending }}</th></tr></tfoot>{% endif %}
+</table></div>
+{% endblock %}

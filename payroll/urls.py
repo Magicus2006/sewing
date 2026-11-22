@@ -4,6 +4,8 @@ from . import views
 
 urlpatterns = [
     path("payroll/", views.statement, name="payroll_statement"),
+    path("payroll/export/", views.statement_export, name="payroll_export"),
+    path("payroll/print/", views.statement_print, name="payroll_print"),
     path("payroll/close/", views.close_or_reopen, name="payroll_close"),
     path("payroll/pay/", views.pay, name="payroll_pay"),
     path("payroll/payouts/", views.payouts, name="payroll_payouts"),

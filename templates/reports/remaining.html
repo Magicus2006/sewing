@@ -1,0 +1,26 @@
+{% extends "app_base.html" %}
+{% block title %}Остатки операций{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="{% url 'reports_index' %}">← Отчёты</a></p>
+<h1>Остатки невыполненных операций</h1>
+<form class="filters" method="get">
+  <div><label for="order">Заказ</label><select id="order" name="order"><option value="">Все активные</option>
+    {% for o in orders %}<option value="{{ o.pk }}" {% if order_id == o.pk %}selected{% endif %}>{{ o.title }}</option>{% endfor %}</select></div>
+  <div><label for="workshop">Цех</label><select id="workshop" name="workshop"><option value="">Все</option>
+    {% for w in workshops %}<option value="{{ w.pk }}" {% if workshop_id == w.pk %}selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></div>
+  <div><button class="btn" type="submit">Показать</button></div>
+</form>
+<p><a href="?{% if order_id %}order={{ order_id }}&{% endif %}{% if workshop_id %}workshop={{ workshop_id }}&{% endif %}export=xlsx">Скачать Excel</a></p>
+<div class="scroll"><table class="t">
+  <thead><tr><th>Заказ</th><th>Операция</th><th class="num">В заказе</th><th class="num">Подтв.</th><th class="num">На проверке</th><th class="num">Осталось</th><th class="num">Расценка</th><th class="num">Сумма</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.order.title }}<br><span class="muted">{{ r.item.name }}</span></td><td>{{ r.op.seq }}. {{ r.op.name }}</td>
+      <td class="num">{{ r.total }}</td><td class="num">{{ r.confirmed }}</td><td class="num">{{ r.pending }}</td><td class="num"><strong>{{ r.remaining }}</strong></td>
+      <td class="num">{{ r.rate }}</td><td class="num">{{ r.amount }}</td></tr>
+  {% empty %}<tr><td colspan="8" class="muted">Невыполненных операций нет.</td></tr>{% endfor %}
+  </tbody>
+  {% if rows %}<tfoot><tr><th>Итого к начислению</th><th></th><th></th><th></th><th></th><th></th><th></th><th class="num">{{ total }}</th></tr></tfoot>{% endif %}
+</table></div>
+{% endblock %}

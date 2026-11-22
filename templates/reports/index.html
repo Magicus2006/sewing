@@ -1,0 +1,11 @@
+{% extends "app_base.html" %}
+{% block title %}Отчёты{% endblock %}
+{% block content %}
+<h1>Отчёты</h1>
+<ul class="menu">
+  <li><a href="{% url 'report_wages' %}">Зарплата за период <small>по швеям, с выгрузкой в Excel</small></a></li>
+  <li><a href="{% url 'report_orders' %}">Рентабельность заказов <small>выручка, фонд цеха, начислено, маржа</small></a></li>
+  <li><a href="{% url 'report_remaining' %}">Остатки невыполненных операций <small>сколько осталось сделать и на какую сумму</small></a></li>
+  <li><a href="{% url 'payroll_statement' %}">Ведомость по месяцам <small>Excel и печать для подписи</small></a></li>
+</ul>
+{% endblock %}

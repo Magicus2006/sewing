@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ведомость {{ month|date:"m.Y" }}</title>
+<style>
+  body { font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #111; margin: 1.5rem; font-size: 14px; }
+  h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
+  .meta { color: #444; margin-bottom: 1rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #888; padding: .4rem .5rem; text-align: left; }
+  th { background: #eee; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.sign { width: 9rem; }
+  tfoot th { background: #f5f5f5; }
+  .sigs { margin-top: 2.5rem; display: flex; gap: 3rem; }
+  .sigs div { border-top: 1px solid #111; padding-top: .25rem; min-width: 14rem; }
+  .bar { margin-bottom: 1rem; }
+  button { font: inherit; padding: .6rem 1.2rem; }
+  @media print { .bar { display: none; } body { margin: 0; } }
+</style>
+</head>
+<body>
+<div class="bar"><button onclick="window.print()">Печать или сохранить в PDF</button> <a href="{% url 'payroll_statement' %}?month={{ month|date:'Y-m' }}">← Ведомость</a></div>
+<h1>Ведомость заработной платы за {{ month|date:"F Y" }}</h1>
+<div class="meta">{{ workshop_name }} · сформирована {{ now|date:"d.m.Y H:i" }}</div>
+<table>
+  <thead><tr><th>№</th><th>Швея</th><th class="num">Перенос</th><th class="num">Начислено</th><th class="num">Премии</th><th class="num">Аванс</th><th class="num">Зарплата выплачена</th><th class="num">К выплате</th><th>Подпись</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ forloop.counter }}</td><td>{{ r.seamstress.full_name }}</td><td class="num">{{ r.carry }}</td><td class="num">{{ r.accrued }}</td><td class="num">{{ r.bonus }}</td>
+      <td class="num">{{ r.advance }}</td><td class="num">{{ r.salary }}</td><td class="num"><strong>{{ r.remaining }}</strong></td><td class="sign"></td></tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th></th><th>Итого</th><th class="num">{{ totals.carry }}</th><th class="num">{{ totals.accrued }}</th><th class="num">{{ totals.bonus }}</th><th class="num">{{ totals.advance }}</th><th class="num">{{ totals.salary }}</th><th class="num">{{ totals.remaining }}</th><th></th></tr></tfoot>
+</table>
+<div class="sigs"><div>Начальник цеха</div><div>Бухгалтер</div></div>
+</body>
+</html>

@@ -18,6 +18,7 @@ urlpatterns = [
     path("import/preview/", prod.import_preview, name="import_preview"),
     path("", include("journal.urls")),
     path("", include("payroll.urls")),
+    path("", include("reports.urls")),
     path("manifest.webmanifest", pwa.manifest),
     path("sw.js", pwa.service_worker),
     path("admin/", admin.site.urls),

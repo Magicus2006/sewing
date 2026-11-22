@@ -62,6 +62,38 @@ def statement(request):
     )
 
 
+def _statement_data(request):
+    user = request.user
+    today = timezone.localdate()
+    month = ps.parse_month(request.GET.get("month"), _default_month(today))
+    requested = _int(request.GET.get("workshop")) if user.role == "admin" else None
+    rows, totals, workshop_id = ps.statement_rows(user, month, requested)
+    workshop_name = Workshop.objects.filter(pk=workshop_id).values_list("name", flat=True).first() or "Все цеха"
+    return month, rows, totals, workshop_name
+
+
+@payroll_required
+def statement_export(request):
+    from reports.xlsx import workbook_response
+
+    month, rows, totals, workshop_name = _statement_data(request)
+    headers = ["Швея", "Перенос", "Начислено", "Премии", "Аванс", "Зарплата выплачена", "К выплате", "Ждёт подтверждения"]
+    data = [[r["seamstress"].full_name, r["carry"], r["accrued"], r["bonus"], r["advance"], r["salary"], r["remaining"], r["pending"]] for r in rows]
+    t = totals
+    return workbook_response(
+        f"vedomost-{month:%Y-%m}", f"Ведомость {month:%m.%Y}", headers, data,
+        ["Итого", t["carry"], t["accrued"], t["bonus"], t["advance"], t["salary"], t["remaining"], t["pending"]],
+        money_columns=range(1, 8), subtitle=workshop_name,
+    )
+
+
+@payroll_required
+def statement_print(request):
+    month, rows, totals, workshop_name = _statement_data(request)
+    return render(request, "payroll/print.html",
+                  {"month": month, "rows": rows, "totals": totals, "workshop_name": workshop_name, "now": timezone.now()})
+
+
 @payroll_required
 @require_POST
 def close_or_reopen(request):

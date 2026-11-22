@@ -15,6 +15,7 @@
     <a href="{{ u_j }}" {% if request.path == u_j or '/journal/add' in request.path %}aria-current="page"{% endif %}>Журнал</a>
     <a href="{{ u_p }}" {% if request.path == u_p %}aria-current="page"{% endif %}>На подтверждение{% if nav_pending %}<span class="badge">{{ nav_pending }}</span>{% endif %}</a>
     <a href="{{ u_o }}" {% if '/orders/' in request.path %}aria-current="page"{% endif %}>Заказы</a>
+    {% if user.is_admin_role %}<a href="{% url 'reports_index' as u_r %}{{ u_r }}" {% if '/reports/' in request.path %}aria-current="page"{% endif %}>Отчёты</a>{% endif %}
     {% if user.is_admin_role or user.is_chief %}
     <a href="{{ u_s }}" {% if request.path == u_s or '/payroll/pay' in request.path %}aria-current="page"{% endif %}>Ведомость</a>
     <a href="{{ u_pp }}" {% if '/payroll/payouts' in request.path %}aria-current="page"{% endif %}>Выплаты</a>

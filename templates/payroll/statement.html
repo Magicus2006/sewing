@@ -49,7 +49,9 @@
 </table>
 </div>
 <p class="muted">К выплате = перенос + начислено + премии − аванс − зарплата. Начислено только по подтверждённой выработке. Отрицательный остаток (аванс больше начисленного) переносится в следующий месяц.</p>
-<p><a href="{% url 'payroll_pay' %}?month={{ month_param }}">Внести выплату</a> · <a href="{% url 'payroll_payouts' %}?month={{ month_param }}">Журнал выплат за месяц</a></p>
+<p><a href="{% url 'payroll_export' %}?month={{ month_param }}{% if workshop_id and user.is_admin_role %}&workshop={{ workshop_id }}{% endif %}">Скачать Excel</a> ·
+  <a href="{% url 'payroll_print' %}?month={{ month_param }}{% if workshop_id and user.is_admin_role %}&workshop={{ workshop_id }}{% endif %}" target="_blank" rel="noopener">Печать / PDF для подписи</a> ·
+  <a href="{% url 'payroll_pay' %}?month={{ month_param }}">Внести выплату</a> · <a href="{% url 'payroll_payouts' %}?month={{ month_param }}">Журнал выплат за месяц</a></p>
 
 <h2>Закрытие периода</h2>
 <p class="muted">Итоги подводятся после конца месяца. В закрытом периоде нельзя менять выработку и выплаты. Закрыть можно, когда вся выработка подтверждена.</p>
