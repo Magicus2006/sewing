@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Max
 
 from .calc import MODE_FIXED, MODE_TIME
 
@@ -39,6 +40,15 @@ class HMSField(forms.MultiValueField):
         return hours * 3600 + minutes * 60 + seconds
 
 
+def next_seq(operation, parent_field):
+    """Следующий номер операции: на единицу больше самого большого номера в той же техкарте или изделии."""
+    parent_id = getattr(operation, f"{parent_field}_id")
+    last = 0
+    if parent_id:
+        last = type(operation).objects.filter(**{parent_field + "_id": parent_id}).aggregate(m=Max("seq"))["m"] or 0
+    return last + 1
+
+
 class OperationFormMixin:
     """Общая проверка операции: по времени нужно время замера, для фикса нужна сумма."""
 
@@ -56,7 +66,22 @@ class OperationFormMixin:
 
 
 def operation_form(model):
+    parent_field = "template" if model.__name__ == "TemplateOperation" else "item"
+
     class Form(OperationFormMixin, forms.ModelForm):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            seq = self.fields["seq"]
+            seq.required = False
+            seq.widget.attrs.update({"placeholder": "авто", "style": "width:4.5em"})
+            seq.help_text = "Если оставить пустым, номер проставится автоматически."
+
+        def save(self, commit=True):
+            # новая операция без номера получает следующий за последним номером техкарты (изделия)
+            if self.instance.seq is None:
+                self.instance.seq = next_seq(self.instance, parent_field)
+            return super().save(commit)
+
         sample_time_sec = HMSField(
             label="Время замера (ч / мин / сек)",
             help_text="Для фикс. суммы время нужно только для расчёта загрузки, его можно не указывать.",

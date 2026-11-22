@@ -5,10 +5,10 @@
 <h1>Техкарты</h1>
 <p class="muted">Откройте таблицу расценок техкарты. Если расценки не нужны, таблица откроется с пустыми ячейками цен для ручного заполнения. Чтобы посчитать цены, укажите цену заказчика, налог, раскрой и процент цеха, и расценки каждой операции посчитаются по замерам времени. Таблицу можно распечатать или скачать в Excel.</p>
 <ul class="rows">
-  {% for t in templates %}
-  <li><a class="row" href="{% url 'techcard_ratesheet' t.pk %}">
-    <span class="line"><strong>{{ t.name }} {{ t.code }}</strong></span>
-    <span class="meta">операций: {{ t.operations.count }}</span>
+  {% for i in items %}
+  <li><a class="row" href="{% url 'techcard_ratesheet' i.template.pk %}">
+    <span class="line"><strong>{{ i.template.name }} {{ i.template.code }}</strong></span>
+    <span class="meta">операций: {{ i.totals.count }} · общее время на единицу: {{ i.totals.time }}{% if i.totals.fixed %} · фикс. цены: {{ i.totals.fixed }} ₽{% endif %}</span>
   </a></li>
   {% empty %}
   <li class="row-static muted">Техкарт нет. Создайте их в <a href="/admin/production/producttemplate/add/">администрировании</a> или <a href="{% url 'import_upload' %}">импортируйте из Excel</a>.</li>

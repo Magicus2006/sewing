@@ -41,6 +41,7 @@
 </div>
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 {% if sheet.blank %}<p class="bar">Расценки не посчитаны: цены можно вписать от руки. Чтобы посчитать их по времени, введите цену заказчика, налог, раскрой и процент цеха.</p>{% endif %}
+{% if sheet and totals %}<p class="bar">Операций: {{ totals.count }} · общее время на единицу: {{ totals.time }}{% if totals.fixed %} · сумма фиксированных цен: {{ totals.fixed }} ₽{% endif %}</p>{% endif %}
 {% if sheet %}
 <table>
   <thead>

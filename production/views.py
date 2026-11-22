@@ -16,6 +16,8 @@ from journal.views import role_required, staff_required
 from . import importer, ratesheet
 from .calc import CalcError
 from .models import OrderItem, OrderStatus, ProductTemplate
+from .services import template_totals
+from .utils import format_hms
 from .scope import visible_orders
 
 
@@ -88,7 +90,11 @@ def item_ratesheet(request, order_pk, item_pk):
 
 @admin_required
 def techcard_list(request):
-    return render(request, "production/techcard_list.html", {"templates": ProductTemplate.objects.all()})
+    items = []
+    for t in ProductTemplate.objects.all():
+        totals = template_totals(t)
+        items.append({"template": t, "totals": {**totals, "time": format_hms(totals["seconds"])}})
+    return render(request, "production/techcard_list.html", {"items": items})
 
 
 def _decimal(raw, label):
@@ -108,6 +114,7 @@ def techcard_ratesheet(request, pk):
         "cutting_cost": request.GET.get("cutting_cost", "0").strip() or "0",
         "shop_pct": request.GET.get("shop_pct", "65").strip() or "65",
     }
+    totals = template_totals(template)
     sheet, error = None, None
     if not template.operations.exists():
         error = "В техкарте нет операций: добавьте их в разделе «Техкарты»."
@@ -130,6 +137,7 @@ def techcard_ratesheet(request, pk):
     return render(request, "production/ratesheet.html", {
         "sheet": sheet, "error": error, "back_url": reverse("techcard_list"),
         "form": {"values": values, "template": template},
+        "totals": {**totals, "time": format_hms(totals["seconds"])},
     })
 
 

@@ -69,3 +69,19 @@ def add_item_from_template(order, template, qty, customer_price, tax_pct=0, cutt
     copy_template_operations(item)
     recalculate_item(item)
     return item
+
+
+def template_totals(template):
+    """Итоги техкарты: число операций, сумма времени на единицу (секунды, округление как в расчёте) и сумма фикс-цен."""
+    from decimal import ROUND_HALF_UP, Decimal
+
+    from .calc import MODE_FIXED
+
+    count, seconds, fixed = 0, Decimal(0), Decimal(0)
+    for op in template.operations.all():
+        count += 1
+        if op.sample_qty:
+            seconds += (Decimal(op.sample_time_sec) / Decimal(op.sample_qty)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        if op.mode == MODE_FIXED and op.fixed_rate is not None:
+            fixed += op.fixed_rate
+    return {"count": count, "seconds": int(seconds), "fixed": fixed}

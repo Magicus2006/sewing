@@ -5,7 +5,8 @@ from django.utils.html import format_html
 from .calc import CalcError
 from .forms import operation_form
 from .models import Client, ItemOperation, Order, OrderItem, ProductTemplate, TemplateOperation
-from .services import copy_template_operations, recalculate_item
+from .services import copy_template_operations, recalculate_item, template_totals
+from .utils import format_hms
 
 
 def fill_item_operations(request, item):
@@ -39,8 +40,24 @@ class TemplateOperationInline(admin.TabularInline):
 class ProductTemplateAdmin(admin.ModelAdmin):
     """Техкарта: список операций с замерами времени или фиксированной суммой."""
 
-    list_display = ("code", "name", "ratesheet_link")
+    list_display = ("code", "name", "totals_short", "ratesheet_link")
+    readonly_fields = ("totals",)
     inlines = [TemplateOperationInline]
+
+    @admin.display(description="Итого по операциям")
+    def totals(self, obj):
+        if not obj or not obj.pk:
+            return "Появится после сохранения техкарты."
+        t = template_totals(obj)
+        text = f"операций: {t['count']}, общее время на единицу: {format_hms(t['seconds'])}"
+        if t["fixed"]:
+            text += f", сумма фиксированных цен: {t['fixed']} ₽"
+        return text
+
+    @admin.display(description="Операций / время")
+    def totals_short(self, obj):
+        t = template_totals(obj)
+        return f"{t['count']} / {format_hms(t['seconds'])}"
 
     @admin.display(description="Таблица расценок")
     def ratesheet_link(self, obj):

@@ -186,3 +186,62 @@ def test_empty_techcard_gives_warning_not_silence(admin_client, order, db):
     resp = admin_client.post(reverse("admin:production_orderitem_changelist"),
                              {"action": "fill_from_techcard", "_selected_action": [item.pk]}, follow=True)
     assert "нет операций" in resp.content.decode()
+
+
+# ---------------------------------------------------------------- авто-номер операций и итоги техкарты
+
+def _inline_post(template_id, rows, total_existing=0, **extra):
+    data = {
+        "code": "T1", "name": "Блузка",
+        "operations-TOTAL_FORMS": str(len(rows) + total_existing), "operations-INITIAL_FORMS": str(total_existing),
+        "operations-MIN_NUM_FORMS": "0", "operations-MAX_NUM_FORMS": "1000",
+    }
+    data.update(extra)
+    for i, (seq, name, h, m, s) in enumerate(rows, start=total_existing):
+        data.update({f"operations-{i}-seq": seq, f"operations-{i}-name": name, f"operations-{i}-mode": "time",
+                     f"operations-{i}-sample_qty": "1", f"operations-{i}-sample_time_sec_0": h,
+                     f"operations-{i}-sample_time_sec_1": m, f"operations-{i}-sample_time_sec_2": s,
+                     f"operations-{i}-template": template_id or ""})
+    return data
+
+
+def test_admin_numbers_new_operations_automatically(admin_client):
+    rows = [("", "Стачать", "", "1", "0"), ("", "Обметать", "", "0", "30"), ("", "Утюг", "", "2", "0")]
+    resp = admin_client.post("/admin/production/producttemplate/add/", _inline_post(None, rows))
+    assert resp.status_code == 302
+    t = ProductTemplate.objects.get(code="T1")
+    assert [(o.seq, o.name) for o in t.operations.order_by("seq")] == [(1, "Стачать"), (2, "Обметать"), (3, "Утюг")]
+
+
+def test_admin_continues_numbering_after_existing_and_respects_manual_seq(admin_client, techcard):
+    # в техкарте уже операции 1, 2, 3; новая без номера получает 4, с номером 10 остаётся 10
+    ops = list(techcard.operations.order_by("seq"))
+    data = _inline_post(techcard.pk, [("", "Новая", "", "1", "0"), ("10", "Ручная", "", "1", "0")], total_existing=3, code="70937", name="Блузка")
+    for i, o in enumerate(ops):
+        data.update({f"operations-{i}-id": o.pk, f"operations-{i}-seq": o.seq, f"operations-{i}-name": o.name,
+                     f"operations-{i}-mode": o.mode, f"operations-{i}-sample_qty": o.sample_qty,
+                     f"operations-{i}-fixed_rate": o.fixed_rate or "", f"operations-{i}-template": techcard.pk,
+                     f"operations-{i}-sample_time_sec_0": "", f"operations-{i}-sample_time_sec_1": o.sample_time_sec // 60,
+                     f"operations-{i}-sample_time_sec_2": o.sample_time_sec % 60})
+    resp = admin_client.post(f"/admin/production/producttemplate/{techcard.pk}/change/", data)
+    assert resp.status_code == 302, resp.content.decode()[:2000]
+    assert sorted(techcard.operations.values_list("seq", "name")) [-2:] == [(4, "Новая"), (10, "Ручная")]
+
+
+def test_template_totals(techcard):
+    from production.services import template_totals
+
+    t = template_totals(techcard)
+    # 270/10 = 27 сек, 2210/13 = 170 сек, фикс-операция без времени; фикс-цена 5,00
+    assert t == {"count": 3, "seconds": 197, "fixed": D("5.00")}
+
+
+def test_admin_shows_totals(admin_client, techcard):
+    html = admin_client.get(f"/admin/production/producttemplate/{techcard.pk}/change/").content.decode()
+    assert "операций: 3" in html and "0:03:17" in html and "5.00" in html.replace(",", ".")
+    assert "3 / 0:03:17" in admin_client.get("/admin/production/producttemplate/").content.decode()
+
+
+def test_techcard_pages_show_totals(admin_client, techcard):
+    assert "0:03:17" in admin_client.get(reverse("techcard_list")).content.decode()
+    assert "0:03:17" in admin_client.get(reverse("techcard_ratesheet", args=[techcard.pk])).content.decode()
