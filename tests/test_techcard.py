@@ -245,3 +245,61 @@ def test_admin_shows_totals(admin_client, techcard):
 def test_techcard_pages_show_totals(admin_client, techcard):
     assert "0:03:17" in admin_client.get(reverse("techcard_list")).content.decode()
     assert "0:03:17" in admin_client.get(reverse("techcard_ratesheet", args=[techcard.pk])).content.decode()
+
+
+# ---------------------------------------------------------------- перестановка операций перетаскиванием
+
+def _change_post(techcard, seqs, delete=(), extra_rows=()):
+    """POST формы техкарты: seqs — новые номера существующих операций по порядку их номеров."""
+    ops = list(techcard.operations.order_by("seq"))
+    data = _inline_post(techcard.pk, list(extra_rows), total_existing=len(ops), code=techcard.code, name=techcard.name)
+    for i, (o, seq) in enumerate(zip(ops, seqs)):
+        data.update({f"operations-{i}-id": o.pk, f"operations-{i}-seq": seq, f"operations-{i}-name": o.name,
+                     f"operations-{i}-mode": o.mode, f"operations-{i}-sample_qty": o.sample_qty,
+                     f"operations-{i}-fixed_rate": o.fixed_rate or "", f"operations-{i}-template": techcard.pk,
+                     f"operations-{i}-sample_time_sec_0": o.sample_time_sec // 3600,
+                     f"operations-{i}-sample_time_sec_1": o.sample_time_sec % 3600 // 60,
+                     f"operations-{i}-sample_time_sec_2": o.sample_time_sec % 60})
+        if i in delete:
+            data[f"operations-{i}-DELETE"] = "on"
+    return data
+
+
+def _order(techcard):
+    return [o.name for o in techcard.operations.order_by("seq")]
+
+
+def test_admin_swaps_operations(admin_client, techcard):
+    assert _order(techcard) == ["Стачать", "Пуговицы", "Утюжка"]
+    resp = admin_client.post(f"/admin/production/producttemplate/{techcard.pk}/change/", _change_post(techcard, [2, 1, 3]))
+    assert resp.status_code == 302, resp.content.decode()[:1500]
+    assert _order(techcard) == ["Пуговицы", "Стачать", "Утюжка"]
+
+
+def test_admin_rotates_all_operations(admin_client, techcard):
+    resp = admin_client.post(f"/admin/production/producttemplate/{techcard.pk}/change/", _change_post(techcard, [3, 1, 2]))
+    assert resp.status_code == 302
+    assert _order(techcard) == ["Пуговицы", "Утюжка", "Стачать"]
+    assert sorted(techcard.operations.values_list("seq", flat=True)) == [1, 2, 3]
+
+
+def test_admin_reorder_with_delete_and_new_row(admin_client, techcard):
+    data = _change_post(techcard, [1, 2, 3], delete=(0,), extra_rows=[("2", "Новая", "", "1", "0")])
+    data["operations-0-seq"], data["operations-1-seq"], data["operations-2-seq"] = 3, 1, 2   # удаляется первая операция
+    data["operations-3-seq"] = 4
+    resp = admin_client.post(f"/admin/production/producttemplate/{techcard.pk}/change/", data)
+    assert resp.status_code == 302, resp.content.decode()[:1500]
+    assert _order(techcard) == ["Пуговицы", "Утюжка", "Новая"]
+
+
+def test_admin_duplicate_numbers_are_still_rejected(admin_client, techcard):
+    resp = admin_client.post(f"/admin/production/producttemplate/{techcard.pk}/change/", _change_post(techcard, [1, 1, 3]))
+    assert resp.status_code == 200 and _order(techcard) == ["Стачать", "Пуговицы", "Утюжка"]
+
+
+def test_change_page_loads_reorder_script(admin_client, techcard):
+    html = admin_client.get(f"/admin/production/producttemplate/{techcard.pk}/change/").content.decode()
+    assert "js/techcard_reorder.js" in html
+    from django.contrib.staticfiles import finders
+
+    assert finders.find("js/techcard_reorder.js")   # файл попадёт в collectstatic

@@ -3,7 +3,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from .calc import CalcError
-from .forms import operation_form
+from .forms import ReorderableFormSet, operation_form
 from .models import Client, ItemOperation, Order, OrderItem, ProductTemplate, TemplateOperation
 from .services import copy_template_operations, recalculate_item, template_totals
 from .utils import format_hms
@@ -33,7 +33,11 @@ class ClientAdmin(admin.ModelAdmin):
 class TemplateOperationInline(admin.TabularInline):
     model = TemplateOperation
     form = operation_form(TemplateOperation)
+    formset = ReorderableFormSet
     extra = 1
+
+    class Media:
+        js = ("js/techcard_reorder.js",)
 
 
 @admin.register(ProductTemplate)

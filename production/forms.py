@@ -1,5 +1,6 @@
 from django import forms
-from django.db.models import Max
+from django.db.models import F, Max
+from django.forms.models import BaseInlineFormSet
 
 from .calc import MODE_FIXED, MODE_TIME
 
@@ -40,6 +41,28 @@ class HMSField(forms.MultiValueField):
         return hours * 3600 + minutes * 60 + seconds
 
 
+class ReorderableFormSet(BaseInlineFormSet):
+    """Формсет операций, который позволяет менять номера местами.
+
+    Ограничение «один номер на техкарту» проверяется в базе при каждой записи, поэтому перестановка 1 и 2
+    упёрлась бы в чужой ещё не обновлённый номер. Перед сохранением измененные (и удаляемые) строки
+    уводятся на временные номера, затем форма записывает им окончательные.
+    """
+
+    TEMP_SHIFT = 10000
+
+    def save(self, commit=True):
+        if commit and self.instance.pk:
+            moving = [
+                f.instance.pk
+                for f in self.initial_forms
+                if f.instance.pk and f.is_valid() and ("seq" in f.changed_data or f.cleaned_data.get("DELETE"))
+            ]
+            if moving:
+                self.model.objects.filter(pk__in=moving).update(seq=F("seq") + self.TEMP_SHIFT)
+        return super().save(commit)
+
+
 def next_seq(operation, parent_field):
     """Следующий номер операции: на единицу больше самого большого номера в той же техкарте или изделии."""
     parent_id = getattr(operation, f"{parent_field}_id")
@@ -75,6 +98,11 @@ def operation_form(model):
             seq.required = False
             seq.widget.attrs.update({"placeholder": "авто", "style": "width:4.5em"})
             seq.help_text = "Если оставить пустым, номер проставится автоматически."
+
+        def validate_unique(self):
+            # номер уникален в пределах техкарты, но его проверяет формсет по всем строкам сразу:
+            # проверка строки по базе не дала бы поменять операции местами
+            pass
 
         def save(self, commit=True):
             # новая операция без номера получает следующий за последним номером техкарты (изделия)
