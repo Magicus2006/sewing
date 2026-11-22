@@ -14,6 +14,8 @@ urlpatterns = [
     path("logout/", acc.logout_view, name="logout"),
     path("orders/", prod.order_list, name="order_list"),
     path("orders/<int:pk>/", prod.order_detail, name="order_detail"),
+    path("import/", prod.import_upload, name="import_upload"),
+    path("import/preview/", prod.import_preview, name="import_preview"),
     path("", include("journal.urls")),
     path("", include("payroll.urls")),
     path("manifest.webmanifest", pwa.manifest),

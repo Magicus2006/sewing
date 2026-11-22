@@ -4,7 +4,7 @@
 
     unit_price    = customer_price * (1 - tax_pct / 100) - cutting_cost
     shop_fund     = unit_price * shop_pct / 100
-    op_time       = sample_time_sec / sample_qty
+    op_time       = round(sample_time_sec / sample_qty)   # до целых секунд, как в вашей таблице
     fixed_sum     = сумма фикс-расценок
     price_per_sec = (shop_fund - fixed_sum) / сумма op_time операций «по времени»
     rate          = fixed_rate, либо round(op_time * price_per_sec, 2)
@@ -94,7 +94,8 @@ def calculate(customer_price, tax_pct, cutting_cost, shop_pct, ops):
                 raise CalcError(f"Операция {i}: для расчёта по времени нужно время замера.")
         else:
             raise CalcError(f"Операция {i}: неизвестный режим расчёта «{op.mode}».")
-        times.append(Decimal(op.sample_time_sec) / Decimal(op.sample_qty))
+        # время на единицу округляется до целых секунд: так считает исходная таблица (сумма 52:53 = 3173 сек)
+        times.append((Decimal(op.sample_time_sec) / Decimal(op.sample_qty)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
     fixed_sum = sum(
         (money(op.fixed_rate) for op in ops if op.mode == MODE_FIXED), Decimal("0")

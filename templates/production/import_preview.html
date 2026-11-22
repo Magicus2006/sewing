@@ -1,0 +1,69 @@
+{% extends "app_base.html" %}
+{% block title %}Предпросмотр импорта{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="{% url 'import_upload' %}">← Другой файл</a></p>
+<h1>Предпросмотр: {{ parsed.model_name }}</h1>
+
+{% for w in parsed.warnings %}<div class="warn" role="status">{{ w }}</div>{% endfor %}
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+
+{% if parsed.params %}
+<div class="scope">
+  <p>Параметры из таблицы:
+    {% if parsed.params.customer_price %}цена заказчика {{ parsed.params.customer_price }} ₽{% endif %}
+    {% if parsed.params.tax_pct %}, налог {{ parsed.params.tax_pct }}%{% endif %}
+    {% if parsed.params.cutting_cost %}, раскрой {{ parsed.params.cutting_cost }} ₽{% endif %}
+    {% if parsed.params.shop_pct %}, цех {{ parsed.params.shop_pct }}%{% endif %}
+    {% if parsed.params.qty %}, количество {{ parsed.params.qty }}{% endif %}.
+  </p>
+  <p class="muted">В техкарту они не сохраняются: цену и проценты вы вводите в изделии заказа.</p>
+</div>
+{% endif %}
+
+{% if comparison %}
+  {% if comparison.error %}
+    <div class="warn">Сверка расценок не выполнена: {{ comparison.error }}</div>
+  {% elif comparison.mismatches %}
+    <div class="warn">Расценки приложения отличаются от таблицы у операций: {{ comparison.mismatches }}. Они подсвечены ниже.</div>
+  {% else %}
+    <div class="scope"><p><strong>Расценки приложения совпали с таблицей</strong> по всем операциям. Время на изделие {{ comparison.calc.item_time_sec }} сек, цена секунды {{ comparison.calc.price_per_sec|floatformat:5 }} ₽.</p></div>
+  {% endif %}
+{% endif %}
+
+<div class="scroll">
+<table class="t">
+  <thead><tr><th>№</th><th>Операция</th><th class="num">Замер, сек</th><th class="num">Штук</th><th>Расчёт</th>{% if comparison and not comparison.error %}<th class="num">Расценка</th><th class="num">В таблице</th>{% endif %}</tr></thead>
+  <tbody>
+  {% if comparison and not comparison.error %}
+    {% for r in comparison.rows %}
+    <tr>
+      <td>{{ r.op.seq }}</td><td>{{ r.op.name }}</td><td class="num">{{ r.op.sample_time_sec }}</td><td class="num">{{ r.op.sample_qty }}</td>
+      <td>{% if r.op.mode == "fixed" %}Фикс {{ r.op.fixed_rate }} ₽{% else %}По времени{% endif %}</td>
+      <td class="num">{{ r.rate }}</td>
+      <td class="num">{% if r.sheet is not None %}{% if r.same %}{{ r.sheet }}{% else %}<span class="status pending">{{ r.sheet }}</span>{% endif %}{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+  {% else %}
+    {% for o in parsed.ops %}
+    <tr><td>{{ o.seq }}</td><td>{{ o.name }}</td><td class="num">{{ o.sample_time_sec }}</td><td class="num">{{ o.sample_qty }}</td>
+      <td>{% if o.mode == "fixed" %}Фикс {{ o.fixed_rate }} ₽{% else %}По времени{% endif %}</td></tr>
+    {% endfor %}
+  {% endif %}
+  </tbody>
+</table>
+</div>
+
+<h2>Сохранить как техкарту</h2>
+<form method="post">
+  {% csrf_token %}
+  <label for="code">Код</label>
+  <input id="code" type="text" name="code" value="{{ code }}" required maxlength="50">
+  <label for="name">Название</label>
+  <input id="name" type="text" name="name" value="{{ name }}" required maxlength="200">
+  {% if exists %}
+  <div class="warn"><label style="font-weight:400"><input type="checkbox" name="replace" value="1" style="width:1.25rem;height:1.25rem"> Техкарта с таким кодом уже есть. Заменить её операции. Изделия, уже созданные в заказах, не изменятся.</label></div>
+  {% endif %}
+  <button class="btn" type="submit">Сохранить техкарту ({{ parsed.ops|length }} операций)</button>
+</form>
+{% endblock %}

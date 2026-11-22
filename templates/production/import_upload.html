@@ -1,0 +1,15 @@
+{% extends "app_base.html" %}
+{% block title %}Импорт техкарты{% endblock %}
+{% block content %}
+<p><a href="{% url 'home' %}">← Главная</a></p>
+<h1>Импорт техкарты из Excel</h1>
+<p class="muted">Загрузите таблицу вида «70937 Блузка»: сверху параметры (название модели, цена заказчика, налог, раскрой, процент цеха), ниже операции с колонками «№», «Операция», «Ед.», «Время». В Google Таблицах: Файл → Скачать → Microsoft Excel (.xlsx).</p>
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <label for="file">Файл .xlsx</label>
+  <input id="file" type="file" name="file" accept=".xlsx" required>
+  <button class="btn" type="submit">Показать, что будет импортировано</button>
+</form>
+<p class="muted">Сначала откроется предпросмотр: техкарта сохранится только после вашего подтверждения.</p>
+{% endblock %}

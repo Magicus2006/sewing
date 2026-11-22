@@ -3,12 +3,14 @@ from datetime import date
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, render, redirect
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from journal.services import item_progress
-from journal.views import staff_required
+from journal.views import role_required, staff_required
 
-from .models import OrderStatus
+from . import importer
+from .models import OrderStatus, ProductTemplate
 from .scope import visible_orders
 
 
@@ -52,4 +54,69 @@ def order_detail(request, pk):
         request,
         "production/order_detail.html",
         {"order": order, "items": items, "can_edit": can_edit, "show_prices": user.role == "admin", "statuses": OrderStatus.choices},
+    )
+
+
+# ---------------------------------------------------------------- импорт техкарты из Excel
+
+import_required = role_required("admin")
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+SESSION_KEY = "import_preview"
+
+
+@import_required
+@require_http_methods(["GET", "POST"])
+def import_upload(request):
+    error = None
+    if request.method == "POST":
+        upload = request.FILES.get("file")
+        if upload is None:
+            error = "Выберите файл."
+        elif not upload.name.lower().endswith(".xlsx"):
+            error = "Нужен файл Excel (.xlsx). В Google Таблицах: Файл → Скачать → Microsoft Excel."
+        elif upload.size > MAX_IMPORT_BYTES:
+            error = "Файл больше 5 МБ."
+        else:
+            try:
+                parsed = importer.parse_workbook(upload, request.POST.get("sheet") or None)
+            except importer.ImportFailure as exc:
+                error = str(exc)
+            else:
+                request.session[SESSION_KEY] = parsed.to_json()
+                return redirect("import_preview")
+    return render(request, "production/import_upload.html", {"error": error})
+
+
+@import_required
+@require_http_methods(["GET", "POST"])
+def import_preview(request):
+    raw = request.session.get(SESSION_KEY)
+    if not raw:
+        return redirect("import_upload")
+    parsed = importer.ParsedSheet.from_json(raw)
+    error = None
+    if request.method == "POST":
+        try:
+            template = importer.save_techcard(
+                parsed, request.POST.get("code"), request.POST.get("name"), replace=request.POST.get("replace") == "1"
+            )
+        except importer.ImportFailure as exc:
+            error = str(exc)
+        else:
+            request.session.pop(SESSION_KEY, None)
+            messages.success(request, f"Техкарта «{template}» сохранена: операций {template.operations.count()}.")
+            return redirect(reverse("admin:production_producttemplate_change", args=[template.pk]))
+    code = request.POST.get("code", parsed.code) if request.method == "POST" else parsed.code
+    name = request.POST.get("name", parsed.name) if request.method == "POST" else parsed.name
+    return render(
+        request,
+        "production/import_preview.html",
+        {
+            "parsed": parsed,
+            "comparison": importer.compare_with_sheet(parsed),
+            "code": code,
+            "name": name,
+            "exists": ProductTemplate.objects.filter(code=code).exists(),
+            "error": error,
+        },
     )
