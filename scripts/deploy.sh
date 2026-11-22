@@ -272,7 +272,15 @@ else
       rm -f "$CONF" /etc/nginx/sites-enabled/shveya
       die "конфигурация nginx не прошла проверку, изменения отменены. Используйте --skip-nginx и добавьте блок вручную."
     fi
-    systemctl reload nginx
+    if systemctl is-active --quiet nginx; then
+      systemctl reload nginx
+    else
+      systemctl enable --now nginx || {
+        systemctl status nginx --no-pager -l | tail -15 >&2
+        ss -ltnp 2>/dev/null | grep -E ':(80|443)\s' >&2 || true
+        die "nginx не запустился. Чаще всего порт 80 занят другим сервисом (например, apache2): остановите его и повторите запуск скрипта."
+      }
+    fi
 
     if [ -n "$DOMAIN" ] && [ "$USE_CERTBOT" -eq 1 ]; then
       log "Получаю сертификат Let's Encrypt"
