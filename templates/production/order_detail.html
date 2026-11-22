@@ -25,6 +25,7 @@
     {% else %}Количество: {{ block.item.qty }}{% endif %}
     {% if show_prices %} · цена заказчика {{ block.item.customer_price }} ₽, налог {{ block.item.tax_pct }}%, раскрой {{ block.item.cutting_cost }} ₽, цех {{ block.item.shop_pct }}%{% endif %}
   </p>
+  <p><a href="{% url 'item_ratesheet' order.pk block.item.pk %}">Таблица расценок: печать, Excel</a></p>
   <div class="scroll">
   <table class="t">
     <thead><tr><th>№</th><th>Операция</th><th class="num">Расценка</th><th class="num">Сделано</th><th class="num">На проверке</th><th class="num">Осталось</th></tr></thead>

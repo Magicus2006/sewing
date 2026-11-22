@@ -1,4 +1,6 @@
 from django.contrib import admin, messages
+from django.urls import reverse
+from django.utils.html import format_html
 
 from .calc import CalcError
 from .forms import operation_form
@@ -37,8 +39,12 @@ class TemplateOperationInline(admin.TabularInline):
 class ProductTemplateAdmin(admin.ModelAdmin):
     """Техкарта: список операций с замерами времени или фиксированной суммой."""
 
-    list_display = ("code", "name")
+    list_display = ("code", "name", "ratesheet_link")
     inlines = [TemplateOperationInline]
+
+    @admin.display(description="Таблица расценок")
+    def ratesheet_link(self, obj):
+        return format_html('<a href="{}">Открыть</a>', reverse("techcard_ratesheet", args=[obj.pk]))
 
 
 class ItemOperationInline(admin.TabularInline):

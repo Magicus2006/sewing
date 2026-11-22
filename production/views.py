@@ -1,16 +1,21 @@
 from datetime import date
 
 from django.contrib import messages
+from decimal import Decimal, InvalidOperation
+
 from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
+from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
 from journal.services import item_progress
 from journal.views import role_required, staff_required
 
-from . import importer
-from .models import OrderStatus, ProductTemplate
+from . import importer, ratesheet
+from .calc import CalcError
+from .models import OrderItem, OrderStatus, ProductTemplate
 from .scope import visible_orders
 
 
@@ -55,6 +60,74 @@ def order_detail(request, pk):
         "production/order_detail.html",
         {"order": order, "items": items, "can_edit": can_edit, "show_prices": user.role == "admin", "statuses": OrderStatus.choices},
     )
+
+
+# ---------------------------------------------------------------- таблица расценок
+
+admin_required = role_required("admin")
+
+
+def _xlsx_response(sheet, code):
+    response = HttpResponse(ratesheet.to_xlsx(sheet), content_type=ratesheet.XLSX_TYPE)
+    response["Content-Disposition"] = f'attachment; filename="rascenki-{slugify(code) or "tehkarta"}.xlsx"'
+    return response
+
+
+@staff_required
+def item_ratesheet(request, order_pk, item_pk):
+    """Таблица расценок изделия заказа: печать или Excel. Цен заказчика в ней нет, её видят все, кто видит заказ."""
+    order = get_object_or_404(visible_orders(request.user), pk=order_pk)
+    item = get_object_or_404(OrderItem.objects.select_related("template"), pk=item_pk, order=order)
+    sheet = ratesheet.sheet_for_item(item)
+    if request.GET.get("export") == "xlsx":
+        return _xlsx_response(sheet, item.template.code if item.template_id else str(item.pk))
+    return render(request, "production/ratesheet.html", {
+        "sheet": sheet, "back_url": reverse("order_detail", args=[order.pk]), "form": None,
+    })
+
+
+@admin_required
+def techcard_list(request):
+    return render(request, "production/techcard_list.html", {"templates": ProductTemplate.objects.all()})
+
+
+def _decimal(raw, label):
+    try:
+        return Decimal(str(raw).strip().replace(",", ".").replace(" ", "").replace("%", ""))
+    except InvalidOperation:
+        raise CalcError(f"«{label}»: введите число.")
+
+
+@admin_required
+def techcard_ratesheet(request, pk):
+    """Таблица расценок техкарты: расценки считаются по введённой цене заказчика, налогу, раскрою и проценту цеха."""
+    template = get_object_or_404(ProductTemplate, pk=pk)
+    values = {
+        "customer_price": request.GET.get("customer_price", "").strip(),
+        "tax_pct": request.GET.get("tax_pct", "0").strip() or "0",
+        "cutting_cost": request.GET.get("cutting_cost", "0").strip() or "0",
+        "shop_pct": request.GET.get("shop_pct", "65").strip() or "65",
+    }
+    sheet, error = None, None
+    if not template.operations.exists():
+        error = "В техкарте нет операций: добавьте их в разделе «Техкарты»."
+    elif values["customer_price"]:
+        try:
+            sheet = ratesheet.sheet_for_template(
+                template,
+                _decimal(values["customer_price"], "Цена заказчика"),
+                _decimal(values["tax_pct"], "Налог"),
+                _decimal(values["cutting_cost"], "Раскрой"),
+                _decimal(values["shop_pct"], "Процент цеха"),
+            )
+        except CalcError as exc:
+            error = str(exc)
+    if sheet and request.GET.get("export") == "xlsx":
+        return _xlsx_response(sheet, template.code)
+    return render(request, "production/ratesheet.html", {
+        "sheet": sheet, "error": error, "back_url": reverse("techcard_list"),
+        "form": {"values": values, "template": template},
+    })
 
 
 # ---------------------------------------------------------------- импорт техкарты из Excel

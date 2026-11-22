@@ -47,6 +47,7 @@
     {% endif %}
   {% endif %}
   {% if user.is_admin_role %}<li><a href="{% url 'reports_index' %}">Отчёты <small>рентабельность, остатки, зарплата, Excel</small></a></li>{% endif %}
+  {% if user.is_admin_role %}<li><a href="{% url 'techcard_list' %}">Техкарты <small>таблица расценок: печать, Excel</small></a></li>{% endif %}
   {% if user.is_admin_role %}<li><a href="{% url 'import_upload' %}">Импорт техкарты из Excel <small>загрузить таблицу операций</small></a></li>{% endif %}
   {% if user.is_admin_role %}<li><a href="/admin/">Администрирование <small>цеха, бригады, пользователи, заказы</small></a></li>{% endif %}
 </ul>

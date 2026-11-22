@@ -1,0 +1,17 @@
+{% extends "app_base.html" %}
+{% block title %}Техкарты{% endblock %}
+{% block content %}
+<p><a href="{% url 'home' %}">← Главная</a></p>
+<h1>Техкарты</h1>
+<p class="muted">Откройте таблицу расценок техкарты: укажите цену заказчика, налог, раскрой и процент цеха, и расценки каждой операции посчитаются по замерам времени. Таблицу можно распечатать или скачать в Excel.</p>
+<ul class="rows">
+  {% for t in templates %}
+  <li><a class="row" href="{% url 'techcard_ratesheet' t.pk %}">
+    <span class="line"><strong>{{ t.name }} {{ t.code }}</strong></span>
+    <span class="meta">операций: {{ t.operations.count }}</span>
+  </a></li>
+  {% empty %}
+  <li class="row-static muted">Техкарт нет. Создайте их в <a href="/admin/production/producttemplate/add/">администрировании</a> или <a href="{% url 'import_upload' %}">импортируйте из Excel</a>.</li>
+  {% endfor %}
+</ul>
+{% endblock %}
