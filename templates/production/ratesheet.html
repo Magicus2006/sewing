@@ -48,7 +48,7 @@
     <tr class="total"><td></td><td>Итого</td><td class="num">{% if sheet.blank %}{% else %}{{ sheet.total }} ₽{% endif %}</td></tr>
   </thead>
   <tbody>
-    {% for r in sheet.rows %}<tr{% if sheet.blank %} class="blank"{% endif %}><td class="seq">{{ r.seq }}</td><td>{{ r.name }}</td><td class="num">{% if r.rate is not None %}{{ r.rate }} ₽{% endif %}</td></tr>
+    {% for r in sheet.rows %}<tr{% if r.rate is None %} class="blank"{% endif %}><td class="seq">{{ r.seq }}</td><td>{{ r.name }}</td><td class="num">{% if r.rate is not None %}{{ r.rate }} ₽{% endif %}</td></tr>
     {% empty %}<tr><td colspan="3">В изделии нет операций.</td></tr>{% endfor %}
   </tbody>
 </table>

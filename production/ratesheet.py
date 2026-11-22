@@ -12,7 +12,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from .calc import OpInput, calculate
+from .calc import MODE_FIXED, OpInput, calculate
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 RATE_FORMAT = '#,##0.00 "₽"'
@@ -30,7 +30,11 @@ class SheetRow:
 class RateSheet:
     title: str
     rows: list = field(default_factory=list)
-    blank: bool = False  # расценок нет: колонка цен пустая для ручного ввода
+
+    @property
+    def blank(self):
+        """Есть строки без цены: их ячейки пустые, цену впишут вручную."""
+        return any(r.rate is None for r in self.rows)
 
     @property
     def total(self):
@@ -60,9 +64,15 @@ def sheet_for_template(template, customer_price, tax_pct, cutting_cost, shop_pct
 
 
 def blank_sheet_for_template(template):
-    """Таблица без расценок: только номера и названия операций, цены вписывают вручную."""
-    rows = [SheetRow(op.seq, op.name) for op in template.operations.order_by("seq")]
-    return RateSheet(sheet_title(template.name, template.code), rows, blank=True)
+    """Таблица без расчёта: цены по времени не считаются, ячейки пустые для ручного ввода.
+
+    Операции с фиксированной суммой в техкарте сохраняют свою цену: она задана, считать нечего.
+    """
+    rows = [
+        SheetRow(op.seq, op.name, op.fixed_rate if op.mode == MODE_FIXED and op.fixed_rate is not None else None)
+        for op in template.operations.order_by("seq")
+    ]
+    return RateSheet(sheet_title(template.name, template.code), rows)
 
 
 def to_xlsx(sheet):
@@ -95,7 +105,7 @@ def to_xlsx(sheet):
         rate = ws.cell(r, 3, float(row.rate) if row.rate is not None else None)
         rate.number_format = RATE_FORMAT
         rate.alignment = Alignment(vertical="top")
-        if sheet.blank:
+        if row.rate is None:
             ws.row_dimensions[r].height = 24
         for c in range(1, 4):
             ws.cell(r, c).border = border

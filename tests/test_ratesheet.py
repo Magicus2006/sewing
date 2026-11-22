@@ -142,3 +142,21 @@ def test_order_page_links_to_item_sheet(admin_client, org, techcard70937):
 def test_admin_list_has_ratesheet_link(admin_client, techcard70937):
     html = admin_client.get("/admin/production/producttemplate/").content.decode()
     assert reverse("techcard_ratesheet", args=[techcard70937.pk]) in html
+
+
+def test_blank_sheet_keeps_fixed_prices(admin_client, db):
+    t = ProductTemplate.objects.create(code="3", name="Смесь")
+    TemplateOperation.objects.create(template=t, seq=1, name="Стачать", sample_time_sec=100, sample_qty=1)
+    TemplateOperation.objects.create(template=t, seq=2, name="Пуговицы", mode="fixed", fixed_rate=D("5.00"), sample_qty=1)
+    html = admin_client.get(reverse("techcard_ratesheet", args=[t.pk])).content.decode()
+    assert html.count('class="blank"') == 1 and "5,00 ₽" in html
+    ws = load_workbook(io.BytesIO(admin_client.get(reverse("techcard_ratesheet", args=[t.pk]), {"export": "xlsx"}).content)).active
+    assert ws["C3"].value is None and ws["C4"].value == 5.0 and ws["C2"].value == "=SUM(C3:C4)"
+
+
+def test_all_fixed_techcard_is_not_blank_and_has_total(admin_client, db):
+    t = ProductTemplate.objects.create(code="4", name="Фикс")
+    TemplateOperation.objects.create(template=t, seq=1, name="А", mode="fixed", fixed_rate=D("5.00"), sample_qty=1)
+    TemplateOperation.objects.create(template=t, seq=2, name="Б", mode="fixed", fixed_rate=D("7.50"), sample_qty=1)
+    html = admin_client.get(reverse("techcard_ratesheet", args=[t.pk])).content.decode()
+    assert 'class="blank"' not in html and "12,50 ₽" in html
