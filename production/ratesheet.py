@@ -23,17 +23,18 @@ HEADER = "Цена за операцию (время)"
 class SheetRow:
     seq: int
     name: str
-    rate: Decimal
+    rate: Decimal | None = None  # None: ячейка пустая, цену впишут вручную
 
 
 @dataclass
 class RateSheet:
     title: str
     rows: list = field(default_factory=list)
+    blank: bool = False  # расценок нет: колонка цен пустая для ручного ввода
 
     @property
     def total(self):
-        return sum((r.rate for r in self.rows), Decimal("0"))
+        return sum((r.rate for r in self.rows if r.rate is not None), Decimal("0"))
 
 
 def sheet_title(name, code=""):
@@ -58,6 +59,12 @@ def sheet_for_template(template, customer_price, tax_pct, cutting_cost, shop_pct
     return RateSheet(sheet_title(template.name, template.code), rows)
 
 
+def blank_sheet_for_template(template):
+    """Таблица без расценок: только номера и названия операций, цены вписывают вручную."""
+    rows = [SheetRow(op.seq, op.name) for op in template.operations.order_by("seq")]
+    return RateSheet(sheet_title(template.name, template.code), rows, blank=True)
+
+
 def to_xlsx(sheet):
     """Excel-файл в том же виде, что и исходная таблица. Суммы записываются числами."""
     wb = Workbook()
@@ -66,14 +73,16 @@ def to_xlsx(sheet):
     thin = Side(style="thin", color="999999")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    ws["A1"], ws["B1"], ws["C1"] = "№", sheet.title, HEADER
+    ws["A1"], ws["B1"], ws["C1"] = "№", sheet.title, ("Цена за операцию" if sheet.blank else HEADER)
     for cell in ws[1]:
         cell.font = Font(bold=True)
         cell.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center" if cell.column != 2 else "left")
         cell.border = border
     ws.row_dimensions[1].height = 48
 
-    ws["B2"], ws["C2"] = "Итого", float(sheet.total)
+    last = 2 + len(sheet.rows)
+    # в пустой таблице итог считается формулой по вписанным вручную ценам
+    ws["B2"], ws["C2"] = "Итого", (f"=SUM(C3:C{last})" if sheet.blank else float(sheet.total))
     for cell in ws[2]:
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="EEEEEE")
@@ -83,9 +92,11 @@ def to_xlsx(sheet):
     for r, row in enumerate(sheet.rows, start=3):
         ws.cell(r, 1, row.seq).alignment = Alignment(horizontal="right", vertical="top")
         ws.cell(r, 2, row.name).alignment = Alignment(wrap_text=True, vertical="top")
-        rate = ws.cell(r, 3, float(row.rate))
+        rate = ws.cell(r, 3, float(row.rate) if row.rate is not None else None)
         rate.number_format = RATE_FORMAT
         rate.alignment = Alignment(vertical="top")
+        if sheet.blank:
+            ws.row_dimensions[r].height = 24
         for c in range(1, 4):
             ws.cell(r, c).border = border
 

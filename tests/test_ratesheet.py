@@ -60,9 +60,18 @@ def test_techcard_pages_admin_only(client, users, techcard70937):
         assert all(client.get(u).status_code == 403 for u in urls)
 
 
-def test_techcard_page_asks_for_parameters_first(admin_client, techcard70937):
+def test_techcard_page_without_parameters_gives_blank_table(admin_client, techcard70937):
     html = admin_client.get(reverse("techcard_ratesheet", args=[techcard70937.pk])).content.decode()
-    assert "Введите цену заказчика" in html and "Операция 1" not in html
+    assert "Операция 22" in html and html.count('class="blank"') == 22
+    assert "₽" not in html.split("<tbody>")[1] and "Скачать Excel" in html
+
+
+def test_blank_sheet_xlsx_has_empty_cells_and_sum_formula(admin_client, techcard70937):
+    resp = admin_client.get(reverse("techcard_ratesheet", args=[techcard70937.pk]), {"export": "xlsx"})
+    ws = load_workbook(io.BytesIO(resp.content)).active
+    assert ws["C1"].value == "Цена за операцию" and ws["B24"].value == "Операция 22"
+    assert all(ws.cell(r, 3).value is None for r in range(3, 25))
+    assert ws["C2"].value == "=SUM(C3:C24)"
 
 
 def test_techcard_page_shows_table_and_exports(admin_client, techcard70937):
@@ -86,7 +95,7 @@ def test_techcard_page_shows_friendly_error(admin_client, techcard70937, bad):
     resp = admin_client.get(reverse("techcard_ratesheet", args=[techcard70937.pk]), {**PARAMS, **bad})
     assert resp.status_code == 200
     html = resp.content.decode()
-    assert 'role="alert"' in html and "Операция 22" not in html
+    assert 'role="alert"' in html and html.count('class="blank"') == 22  # ошибка видна, пустую таблицу всё равно можно печатать
 
 
 def test_techcard_without_operations(admin_client, db):

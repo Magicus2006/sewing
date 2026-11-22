@@ -111,17 +111,20 @@ def techcard_ratesheet(request, pk):
     sheet, error = None, None
     if not template.operations.exists():
         error = "В техкарте нет операций: добавьте их в разделе «Техкарты»."
-    elif values["customer_price"]:
-        try:
-            sheet = ratesheet.sheet_for_template(
-                template,
-                _decimal(values["customer_price"], "Цена заказчика"),
-                _decimal(values["tax_pct"], "Налог"),
-                _decimal(values["cutting_cost"], "Раскрой"),
-                _decimal(values["shop_pct"], "Процент цеха"),
-            )
-        except CalcError as exc:
-            error = str(exc)
+    else:
+        if values["customer_price"]:
+            try:
+                sheet = ratesheet.sheet_for_template(
+                    template,
+                    _decimal(values["customer_price"], "Цена заказчика"),
+                    _decimal(values["tax_pct"], "Налог"),
+                    _decimal(values["cutting_cost"], "Раскрой"),
+                    _decimal(values["shop_pct"], "Процент цеха"),
+                )
+            except CalcError as exc:
+                error = str(exc)
+        if sheet is None:  # расценки не посчитаны: таблица с пустыми ячейками для ручного ввода
+            sheet = ratesheet.blank_sheet_for_template(template)
     if sheet and request.GET.get("export") == "xlsx":
         return _xlsx_response(sheet, template.code)
     return render(request, "production/ratesheet.html", {
