@@ -14,7 +14,7 @@ from journal.services import item_progress
 from journal.views import role_required, staff_required
 
 from . import importer, ratesheet
-from .calc import CalcError
+from .calc import CalcError, estimate
 from .models import OrderItem, OrderStatus, ProductTemplate
 from .services import template_totals
 from .utils import format_hms
@@ -139,6 +139,32 @@ def techcard_ratesheet(request, pk):
         "form": {"values": values, "template": template},
         "totals": {**totals, "time": format_hms(totals["seconds"])},
     })
+
+
+# ---------------------------------------------------------------- калькулятор: сколько денег пойдёт в цех
+
+@admin_required
+def shop_calculator(request):
+    values = {
+        "customer_price": request.GET.get("customer_price", "").strip(),
+        "quantity": request.GET.get("quantity", "1").strip() or "1",
+        "tax_pct": request.GET.get("tax_pct", "8").strip() or "8",
+        "cutting_cost": request.GET.get("cutting_cost", "15").strip() or "15",
+        "shop_pct": request.GET.get("shop_pct", "60").strip() or "60",
+    }
+    result, error = None, None
+    if values["customer_price"]:
+        try:
+            quantity = _decimal(values["quantity"], "Количество")
+            result = estimate(
+                _decimal(values["customer_price"], "Цена единицы"), quantity,
+                _decimal(values["tax_pct"], "Налог"),
+                _decimal(values["cutting_cost"], "Раскрой"),
+                _decimal(values["shop_pct"], "Процент цеха"),
+            )
+        except CalcError as exc:
+            error = str(exc)
+    return render(request, "production/calculator.html", {"values": values, "result": result, "error": error})
 
 
 # ---------------------------------------------------------------- импорт техкарты из Excel

@@ -131,3 +131,50 @@ def calculate(customer_price, tax_pct, cutting_cost, shop_pct, ops):
 def load_seconds(item_time_sec, qty):
     """Загрузка цеха по изделию в секундах: время изделия на количество."""
     return Decimal(item_time_sec) * Decimal(qty)
+
+
+@dataclass
+class Estimate:
+    """Прикидка: сколько денег пойдёт в цех с одной единицы и со всей партии."""
+    customer_price: Decimal
+    quantity: int
+    tax: Decimal          # налог с единицы
+    after_tax: Decimal
+    cutting_cost: Decimal
+    unit_price: Decimal   # после налога и раскроя
+    shop_fund: Decimal    # в цех с единицы
+    company_part: Decimal  # остаток, который в цех не идёт
+
+    @property
+    def batch_shop_fund(self):
+        return self.shop_fund * self.quantity
+
+    @property
+    def batch_revenue(self):
+        return self.customer_price * self.quantity
+
+
+def estimate(customer_price, quantity, tax_pct, cutting_cost, shop_pct):
+    """Цена единицы минус налог, минус раскрой; из остатка shop_pct процентов идёт в цех."""
+    customer_price = Decimal(customer_price)
+    tax_pct = Decimal(tax_pct)
+    cutting_cost = Decimal(cutting_cost)
+    shop_pct = Decimal(shop_pct)
+    if int(quantity) != quantity or quantity < 1:
+        raise CalcError("Количество должно быть целым числом не меньше 1.")
+    if customer_price <= 0:
+        raise CalcError("Цена единицы должна быть больше нуля.")
+    if cutting_cost < 0:
+        raise CalcError("Цена раскроя не может быть отрицательной.")
+    if not (Decimal(0) <= tax_pct < Decimal(100)):
+        raise CalcError("Налог должен быть от 0 до 100 процентов.")
+    if not (Decimal(0) < shop_pct <= Decimal(100)):
+        raise CalcError("Процент цеха должен быть больше 0 и не больше 100.")
+    tax = money(customer_price * tax_pct / 100)
+    after_tax = money(customer_price) - tax
+    unit_price = after_tax - money(cutting_cost)
+    if unit_price <= 0:
+        raise CalcError("После налога и раскроя ничего не остаётся: цена единицы слишком мала.")
+    shop_fund = money(unit_price * shop_pct / 100)
+    return Estimate(money(customer_price), int(quantity), tax, after_tax, money(cutting_cost),
+                    unit_price, shop_fund, unit_price - shop_fund)

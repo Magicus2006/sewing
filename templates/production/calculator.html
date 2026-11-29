@@ -1,0 +1,34 @@
+{% extends "app_base.html" %}
+{% block title %}Калькулятор цеха{% endblock %}
+{% block content %}
+<p><a href="{% url 'home' %}">← Главная</a></p>
+<h1>Сколько денег пойдёт в цех</h1>
+<p class="muted">Из цены единицы вычитаем налог и раскрой, из остатка в цех идёт заданный процент.</p>
+<form method="get">
+  <p><label for="cp">Цена одной единицы, ₽</label><br><input id="cp" name="customer_price" value="{{ values.customer_price }}" inputmode="decimal" required autofocus></p>
+  <p><label for="q">Количество, шт.</label><br><input id="q" name="quantity" value="{{ values.quantity }}" inputmode="numeric"></p>
+  <p><label for="tx">Налог, %</label><br><input id="tx" name="tax_pct" value="{{ values.tax_pct }}" inputmode="decimal"></p>
+  <p><label for="cc">Раскрой с единицы, ₽</label><br><input id="cc" name="cutting_cost" value="{{ values.cutting_cost }}" inputmode="decimal"></p>
+  <p><label for="sp">Процент цеха от остатка, %</label><br><input id="sp" name="shop_pct" value="{{ values.shop_pct }}" inputmode="decimal"></p>
+  <p><button type="submit">Посчитать</button></p>
+</form>
+{% if error %}<p role="alert" class="error">{{ error }}</p>{% endif %}
+{% if result %}
+<h2>С одной единицы</h2>
+<table class="table">
+  <tr><td>Цена единицы</td><td>{{ result.customer_price }} ₽</td></tr>
+  <tr><td>Налог ({{ values.tax_pct }}%)</td><td>− {{ result.tax }} ₽</td></tr>
+  <tr><td>Раскрой</td><td>− {{ result.cutting_cost }} ₽</td></tr>
+  <tr><td>Остаток</td><td>{{ result.unit_price }} ₽</td></tr>
+  <tr><td><strong>В цех ({{ values.shop_pct }}%)</strong></td><td><strong>{{ result.shop_fund }} ₽</strong></td></tr>
+  <tr><td>Остаётся у компании</td><td>{{ result.company_part }} ₽</td></tr>
+</table>
+{% if result.quantity > 1 %}
+<h2>Вся партия: {{ result.quantity }} шт.</h2>
+<table class="table">
+  <tr><td>Выручка</td><td>{{ result.batch_revenue }} ₽</td></tr>
+  <tr><td><strong>В цех</strong></td><td><strong>{{ result.batch_shop_fund }} ₽</strong></td></tr>
+</table>
+{% endif %}
+{% endif %}
+{% endblock %}
