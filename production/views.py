@@ -145,12 +145,15 @@ def techcard_ratesheet(request, pk):
 
 @admin_required
 def shop_calculator(request):
-    shop_pct = request.GET.get("shop_pct", "").strip()
+    custom = request.GET.get("custom_pct", "").strip()  # процент, введённый вручную; перекрывает кнопки
+    picked = request.GET.get("shop_pct", "").strip()
+    picked = int(picked) if picked.isdigit() and int(picked) in SHOP_PCTS else 60
     values = {
         "customer_price": request.GET.get("customer_price", "").strip(),
         "tax_pct": request.GET.get("tax_pct", "8").strip() or "8",
         "cutting_cost": request.GET.get("cutting_cost", "15").strip() or "15",
-        "shop_pct": int(shop_pct) if shop_pct.isdigit() and int(shop_pct) in SHOP_PCTS else 60,
+        "shop_pct": None if custom else picked,
+        "custom_pct": custom,
     }
     result, rows, error = None, [], None
     if values["customer_price"]:
@@ -158,8 +161,10 @@ def shop_calculator(request):
             price = _decimal(values["customer_price"], "Цена единицы")
             tax = _decimal(values["tax_pct"], "Налог")
             cutting = _decimal(values["cutting_cost"], "Раскрой")
-            result = estimate(price, tax, cutting, values["shop_pct"])
-            rows = [estimate(price, tax, cutting, pct) for pct in SHOP_PCTS]
+            pct = _decimal(custom, "Свой процент") if custom else picked
+            result = estimate(price, tax, cutting, pct)
+            pcts = sorted(set(SHOP_PCTS) | {Decimal(pct)})
+            rows = [estimate(price, tax, cutting, p) for p in pcts]
         except CalcError as exc:
             error = str(exc)
     return render(request, "production/calculator.html", {

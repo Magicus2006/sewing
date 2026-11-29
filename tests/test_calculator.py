@@ -73,3 +73,32 @@ def test_page_admin_only(client, users):
     for key in ("chief", "master", "seamstress"):
         client.force_login(users[key])
         assert client.get(reverse("shop_calculator")).status_code == 403
+
+
+def test_page_manual_percent_overrides_buttons(admin_client):
+    html = admin_client.get(reverse("shop_calculator"), {"customer_price": "370", "shop_pct": "50", "custom_pct": "57,5"}).content.decode()
+    # 325,40 * 57,5% = 187,105 -> 187,11
+    assert "187,11" in html and "57,5%" in html
+    assert " checked" not in html                       # ни одна кнопка процента не выбрана
+    assert 'value="57,5"' in html and "hidden" not in html.split('id="custom-box"')[1].split(">")[0]
+    assert html.count('class="sel"') == 1 and "162,70" not in html.split("calc-big")[1].split("</section>")[0]
+    assert "211,51" in html                             # остальные проценты в таблице остались
+
+
+def test_page_manual_percent_equal_to_button_is_not_duplicated(admin_client):
+    html = admin_client.get(reverse("shop_calculator"), {"customer_price": "370", "custom_pct": "65"}).content.decode()
+    assert html.count("211,51") == 2                         # крупный результат и одна строка таблицы
+    assert html.count('class="sel"') == 1
+    assert len(html.split("<tbody>")[1].split("</tbody>")[0].split("</tr>")) - 1 == 5   # 65% не добавляется второй раз
+
+
+@pytest.mark.parametrize("bad", ["abc", "0", "101"])
+def test_page_manual_percent_invalid(admin_client, bad):
+    html = admin_client.get(reverse("shop_calculator"), {"customer_price": "370", "custom_pct": bad}).content.decode()
+    assert 'role="alert"' in html and "calc-big" not in html
+    assert f'value="{bad}"' in html                     # введённое значение остаётся в поле
+
+
+def test_page_without_manual_percent_hides_box(admin_client):
+    html = admin_client.get(reverse("shop_calculator")).content.decode()
+    assert "hidden" in html.split('id="custom-box"')[1].split(">")[0] and 'id="custom-toggle"' in html

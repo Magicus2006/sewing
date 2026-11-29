@@ -13,6 +13,11 @@
       <label class="pct"><input type="radio" name="shop_pct" value="{{ p }}" {% if p == values.shop_pct %}checked{% endif %}><span>{{ p }}%</span></label>
       {% endfor %}
     </div>
+    <button type="button" class="pct-custom-toggle" id="custom-toggle" aria-expanded="{% if values.custom_pct %}true{% else %}false{% endif %}" aria-controls="custom-box">Свой процент</button>
+    <div id="custom-box" class="custom-box" {% if not values.custom_pct %}hidden{% endif %}>
+      <label for="custom-pct" class="sr-only">Свой процент цеха, %</label>
+      <input id="custom-pct" type="text" name="custom_pct" value="{{ values.custom_pct }}" inputmode="decimal" placeholder="например 57,5" autocomplete="off"> <span>%</span>
+    </div>
   </fieldset>
 
   <details class="calc-more" {% if changed %}open{% endif %}>
@@ -29,7 +34,7 @@
 
 {% if result %}
 <section class="calc-result" aria-live="polite">
-  <p class="calc-label">В цех с одной единицы ({{ values.shop_pct }}%)</p>
+  <p class="calc-label">В цех с одной единицы ({{ result.shop_pct }}%)</p>
   <p class="calc-big">{{ result.shop_fund }} ₽</p>
   <dl class="calc-steps">
     <div><dt>Цена единицы</dt><dd>{{ result.customer_price }} ₽</dd></div>
@@ -45,18 +50,30 @@
   <thead><tr><th>Процент</th><th class="num">В цех</th><th class="num">Компании</th></tr></thead>
   <tbody>
     {% for r in rows %}
-    <tr {% if r.shop_pct == values.shop_pct %}class="sel"{% endif %}><td>{{ r.shop_pct }}%</td><td class="num">{{ r.shop_fund }} ₽</td><td class="num">{{ r.company_part }} ₽</td></tr>
+    <tr {% if r.shop_pct == result.shop_pct %}class="sel"{% endif %}><td>{{ r.shop_pct }}%</td><td class="num">{{ r.shop_fund }} ₽</td><td class="num">{{ r.company_part }} ₽</td></tr>
     {% endfor %}
   </tbody>
 </table>
 {% endif %}
 <script>
-  // выбор процента сразу пересчитывает, если цена уже введена
-  document.querySelectorAll('#calc input[name="shop_pct"]').forEach(function (r) {
-    r.addEventListener('change', function () {
-      var f = document.getElementById('calc');
-      if (document.getElementById('cp').value.trim()) f.requestSubmit(); else document.getElementById('cp').focus();
+  (function () {
+    var form = document.getElementById('calc'), price = document.getElementById('cp');
+    var custom = document.getElementById('custom-pct'), box = document.getElementById('custom-box');
+    var toggle = document.getElementById('custom-toggle');
+    var radios = document.querySelectorAll('#calc input[name="shop_pct"]');
+    function go() { if (price.value.trim()) form.requestSubmit(); else price.focus(); }
+    radios.forEach(function (r) {
+      r.addEventListener('change', function () { custom.value = ''; go(); });   // кнопка процента отменяет ручной ввод
     });
-  });
+    toggle.addEventListener('click', function () {
+      var open = box.hidden;
+      box.hidden = !open;
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) custom.focus();
+    });
+    custom.addEventListener('input', function () {
+      if (custom.value.trim()) radios.forEach(function (r) { r.checked = false; });
+    });
+  })();
 </script>
 {% endblock %}
