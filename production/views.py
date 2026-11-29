@@ -14,7 +14,7 @@ from journal.services import item_progress
 from journal.views import role_required, staff_required
 
 from . import importer, ratesheet
-from .calc import CalcError, estimate
+from .calc import SHOP_PCTS, CalcError, estimate
 from .models import OrderItem, OrderStatus, ProductTemplate
 from .services import template_totals
 from .utils import format_hms
@@ -145,26 +145,27 @@ def techcard_ratesheet(request, pk):
 
 @admin_required
 def shop_calculator(request):
+    shop_pct = request.GET.get("shop_pct", "").strip()
     values = {
         "customer_price": request.GET.get("customer_price", "").strip(),
-        "quantity": request.GET.get("quantity", "1").strip() or "1",
         "tax_pct": request.GET.get("tax_pct", "8").strip() or "8",
         "cutting_cost": request.GET.get("cutting_cost", "15").strip() or "15",
-        "shop_pct": request.GET.get("shop_pct", "60").strip() or "60",
+        "shop_pct": int(shop_pct) if shop_pct.isdigit() and int(shop_pct) in SHOP_PCTS else 60,
     }
-    result, error = None, None
+    result, rows, error = None, [], None
     if values["customer_price"]:
         try:
-            quantity = _decimal(values["quantity"], "Количество")
-            result = estimate(
-                _decimal(values["customer_price"], "Цена единицы"), quantity,
-                _decimal(values["tax_pct"], "Налог"),
-                _decimal(values["cutting_cost"], "Раскрой"),
-                _decimal(values["shop_pct"], "Процент цеха"),
-            )
+            price = _decimal(values["customer_price"], "Цена единицы")
+            tax = _decimal(values["tax_pct"], "Налог")
+            cutting = _decimal(values["cutting_cost"], "Раскрой")
+            result = estimate(price, tax, cutting, values["shop_pct"])
+            rows = [estimate(price, tax, cutting, pct) for pct in SHOP_PCTS]
         except CalcError as exc:
             error = str(exc)
-    return render(request, "production/calculator.html", {"values": values, "result": result, "error": error})
+    return render(request, "production/calculator.html", {
+        "values": values, "result": result, "rows": rows, "error": error, "pcts": SHOP_PCTS,
+        "changed": values["tax_pct"] != "8" or values["cutting_cost"] != "15",
+    })
 
 
 # ---------------------------------------------------------------- импорт техкарты из Excel
