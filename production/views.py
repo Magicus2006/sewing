@@ -4,6 +4,7 @@ from django.contrib import messages
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import DecimalField, ExpressionWrapper, F, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
@@ -21,13 +22,29 @@ from .utils import format_hms
 from .scope import visible_orders
 
 
+ORDER_TABS = ("params", "items")
+
+
+def order_total_expr():
+    """Сумма заказа: цена заказчика × количество по всем изделиям."""
+    return Sum(
+        ExpressionWrapper(F("items__customer_price") * F("items__qty"), output_field=DecimalField(max_digits=16, decimal_places=2))
+    )
+
+
 @staff_required
 def order_list(request):
     status = request.GET.get("status", "")
-    orders = visible_orders(request.user).select_related("client", "workshop")
+    orders = visible_orders(request.user).select_related("client", "workshop").annotate(total=order_total_expr())
     if status in OrderStatus.values:
         orders = orders.filter(status=status)
-    return render(request, "production/order_list.html", {"orders": orders, "status": status, "statuses": OrderStatus.choices})
+    orders = list(orders)
+    show_prices = request.user.role == "admin"  # цены заказчика видит только администратор
+    grand_total = sum((o.total for o in orders if o.total is not None), Decimal("0")) if show_prices else None
+    return render(request, "production/order_list.html", {
+        "orders": orders, "status": status, "statuses": OrderStatus.choices,
+        "show_prices": show_prices, "grand_total": grand_total,
+    })
 
 
 @staff_required
@@ -36,32 +53,50 @@ def order_detail(request, pk):
     user = request.user
     order = get_object_or_404(visible_orders(user).select_related("client", "workshop"), pk=pk)
     can_edit = user.role in ("admin", "chief")
+    tab = request.GET.get("tab") if request.method == "GET" else request.POST.get("tab")
+    tab = tab if tab in ORDER_TABS else "params"
+    here = f"{reverse('order_detail', args=[order.pk])}?tab={tab}"
     if request.method == "POST":
         if not can_edit:
             raise PermissionDenied
-        raw_date = request.POST.get("due_date", "")
-        try:
-            order.due_date = date.fromisoformat(raw_date) if raw_date else None
-        except ValueError:
-            messages.error(request, "Неверная дата.")
-            return redirect("order_detail", pk=order.pk)
-        status = request.POST.get("status", order.status)
+        # сохраняются только присланные поля: форма вкладки не должна стирать данные другой вкладки
+        fields = []
+        if "due_date" in request.POST:
+            raw_date = request.POST["due_date"]
+            try:
+                order.due_date = date.fromisoformat(raw_date) if raw_date else None
+            except ValueError:
+                messages.error(request, "Неверная дата.")
+                return redirect(here)
+            fields.append("due_date")
+        status = request.POST.get("status", "")
         if status in OrderStatus.values:
             order.status = status
-        order.save(update_fields=["due_date", "status"])
+            fields.append("status")
+        if "comment" in request.POST:
+            order.comment = request.POST["comment"].strip()
+            fields.append("comment")
+        if fields:
+            order.save(update_fields=fields)
         for item in order.items.all():
             raw = request.POST.get(f"qty_{item.pk}", "")
             if raw.isdigit() and int(raw) > 0 and int(raw) != item.qty:
                 item.qty = int(raw)
                 item.save(update_fields=["qty"])
         messages.success(request, "Заказ сохранён.")
-        return redirect("order_detail", pk=order.pk)
-    items = [{"item": item, "progress": item_progress(item)} for item in order.items.all()]
-    return render(
-        request,
-        "production/order_detail.html",
-        {"order": order, "items": items, "can_edit": can_edit, "show_prices": user.role == "admin", "statuses": OrderStatus.choices},
-    )
+        return redirect(here)
+    show_prices = user.role == "admin"
+    item_list = list(order.items.all())
+    context = {
+        "order": order, "tab": tab, "can_edit": can_edit, "show_prices": show_prices,
+        "statuses": OrderStatus.choices, "items_count": len(item_list),
+    }
+    if show_prices:
+        context["total"] = sum((i.customer_price * i.qty for i in item_list), Decimal("0"))
+    if tab == "items":
+        rows = [{"item": i, "sum": i.customer_price * i.qty, "progress": item_progress(i)} for i in item_list]
+        context.update(items=rows, qty_total=sum(i.qty for i in item_list))
+    return render(request, "production/order_detail.html", context)
 
 
 # ---------------------------------------------------------------- таблица расценок

@@ -135,7 +135,7 @@ def test_item_sheet_scope_and_export(client, users, org, techcard70937):
 def test_order_page_links_to_item_sheet(admin_client, org, techcard70937):
     order = Order.objects.create(client=Client.objects.create(name="К"), workshop=org["w1"], title="З")
     item = add_item_from_template(order, techcard70937, 10, D("370"), D("8"), D("15"))
-    html = admin_client.get(reverse("order_detail", args=[order.pk])).content.decode()
+    html = admin_client.get(reverse("order_detail", args=[order.pk]) + "?tab=items").content.decode()
     assert reverse("item_ratesheet", args=[order.pk, item.pk]) in html
 
 

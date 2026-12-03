@@ -4,10 +4,24 @@
 {% block content %}
 <p><a href="{% url 'order_list' %}">← Заказы</a></p>
 <h1>{{ order.title }}</h1>
-<p class="muted">{{ order.client.name }}{% if user.is_admin_role %} · {{ order.workshop.name }}{% endif %}</p>
+<p class="muted">{{ order.client.name }} · {{ order.get_status_display }}</p>
 
-<form method="post">
+<nav class="tabs" aria-label="Разделы заказа">
+  <a href="?tab=params" {% if tab == "params" %}class="active" aria-current="page"{% endif %}>Основные параметры</a>
+  <a href="?tab=items" {% if tab == "items" %}class="active" aria-current="page"{% endif %}>Изделия <span class="tab-count">{{ items_count }}</span></a>
+</nav>
+
+{% if tab == "params" %}
+<form method="post" class="order-params">
   {% csrf_token %}
+  <input type="hidden" name="tab" value="params">
+  <dl class="params">
+    <div><dt>Название</dt><dd>{{ order.title }}</dd></div>
+    <div><dt>Заказчик</dt><dd>{{ order.client.name }}{% if order.client.phone %} · {{ order.client.phone }}{% endif %}</dd></div>
+    {% if user.is_admin_role %}<div><dt>Цех</dt><dd>{{ order.workshop.name }}</dd></div>{% endif %}
+    <div><dt>Дата заказа</dt><dd>{{ order.created_at|date:"d.m.Y" }}</dd></div>
+    {% if show_prices %}<div><dt>Сумма заказа</dt><dd><strong>{{ total|floatformat:"2g" }} ₽</strong></dd></div>{% endif %}
+  </dl>
   <div class="filters">
     <div><label for="status">Статус</label>
       <select id="status" name="status" {% if not can_edit %}disabled{% endif %}>
@@ -16,21 +30,52 @@
     <div><label for="due">Срок сдачи</label>
       <input id="due" type="date" name="due_date" value="{{ order.due_date|date:'Y-m-d' }}" {% if not can_edit %}disabled{% endif %}></div>
   </div>
+  <div>
+    <label for="comment">Комментарий</label>
+    {% if can_edit %}<textarea id="comment" name="comment" rows="4">{{ order.comment }}</textarea>
+    {% else %}<p>{{ order.comment|default:"—"|linebreaksbr }}</p>{% endif %}
+  </div>
+  {% if can_edit %}<div class="actions"><button class="btn" type="submit">Сохранить</button></div>{% endif %}
+</form>
 
-  {% for block in items %}
-  <h2>{{ block.item.name }}</h2>
-  <p class="muted">
-    {% if can_edit %}<label for="qty_{{ block.item.pk }}" style="display:inline">Количество</label>
-      <input id="qty_{{ block.item.pk }}" type="number" name="qty_{{ block.item.pk }}" min="1" value="{{ block.item.qty }}" style="width:7rem;display:inline-block">
-    {% else %}Количество: {{ block.item.qty }}{% endif %}
-    {% if show_prices %} · цена заказчика {{ block.item.customer_price }} ₽, налог {{ block.item.tax_pct }}%, раскрой {{ block.item.cutting_cost }} ₽, цех {{ block.item.shop_pct }}%{% endif %}
-  </p>
-  <p><a href="{% url 'item_ratesheet' order.pk block.item.pk %}">Таблица расценок: печать, Excel</a></p>
+{% else %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="tab" value="items">
+  <div class="scroll">
+  <table class="t items-table">
+    <thead><tr><th>Название изделия</th>{% if show_prices %}<th class="num">Цена</th>{% endif %}<th class="num">Кол-во</th>{% if show_prices %}<th class="num">Сумма</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for row in items %}
+      <tr>
+        <td><a href="#item-{{ row.item.pk }}">{{ row.item.name }}</a></td>
+        {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
+        <td class="num">{% if can_edit %}<label class="sr-only" for="qty_{{ row.item.pk }}">Количество: {{ row.item.name }}</label>
+          <input id="qty_{{ row.item.pk }}" type="number" name="qty_{{ row.item.pk }}" min="1" inputmode="numeric" value="{{ row.item.qty }}" class="qty-input">{% else %}{{ row.item.qty }}{% endif %}</td>
+        {% if show_prices %}<td class="num nowrap">{{ row.sum|floatformat:"2g" }} ₽</td>{% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="{% if show_prices %}4{% else %}2{% endif %}" class="muted">В заказе нет изделий.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if items %}
+    <tfoot><tr><td><strong>Итого</strong></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}</tr></tfoot>
+    {% endif %}
+  </table>
+  </div>
+  {% if can_edit and items %}<div class="actions"><button class="btn" type="submit">Сохранить количество</button></div>{% endif %}
+</form>
+
+{% for row in items %}
+<section id="item-{{ row.item.pk }}">
+  <h2>{{ row.item.name }}: ход работ</h2>
+  <p class="muted">Количество: {{ row.item.qty }}{% if show_prices %} · цена заказчика {{ row.item.customer_price }} ₽, налог {{ row.item.tax_pct }}%, раскрой {{ row.item.cutting_cost }} ₽, цех {{ row.item.shop_pct }}%{% endif %}</p>
+  <p><a href="{% url 'item_ratesheet' order.pk row.item.pk %}">Таблица расценок: печать, Excel</a></p>
   <div class="scroll">
   <table class="t">
     <thead><tr><th>№</th><th>Операция</th><th class="num">Расценка</th><th class="num">Сделано</th><th class="num">На проверке</th><th class="num">Осталось</th></tr></thead>
     <tbody>
-    {% for p in block.progress %}
+    {% for p in row.progress %}
       <tr>
         <td>{{ p.op.seq }}</td>
         <td>{{ p.op.name }}<span class="bar"><i style="width: {{ p.percent }}%"></i></span></td>
@@ -43,8 +88,7 @@
     </tbody>
   </table>
   </div>
-  {% endfor %}
-
-  {% if can_edit %}<div class="actions"><button class="btn small" type="submit">Сохранить</button></div>{% endif %}
-</form>
+</section>
+{% endfor %}
+{% endif %}
 {% endblock %}

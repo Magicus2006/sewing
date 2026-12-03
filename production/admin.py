@@ -113,7 +113,7 @@ class OrderItemInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("title", "client", "workshop", "status", "due_date")
+    list_display = ("title", "client", "workshop", "status", "due_date", "created_at")
     list_filter = ("status", "workshop")
     inlines = [OrderItemInline]
 

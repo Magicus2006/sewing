@@ -67,6 +67,7 @@ class Order(models.Model):
     title = models.CharField("Название заказа", max_length=200)
     due_date = models.DateField("Срок сдачи", null=True, blank=True)
     status = models.CharField("Статус", max_length=12, choices=OrderStatus.choices, default=OrderStatus.NEW)
+    comment = models.TextField("Комментарий", blank=True)
     created_at = models.DateTimeField("Создан", auto_now_add=True)
 
     class Meta:

@@ -147,3 +147,24 @@ input.qty { font-size: 2rem; text-align: center; min-height: 4rem; }
 .custom-box input { width: 9rem; min-height: 3rem; padding: .5rem .75rem; font: inherit; font-size: 1.125rem; text-align: center;
   border: 2px solid var(--seam); border-radius: .375rem; background: var(--surface); color: var(--ink); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* заказы: таблица списка и вкладки заказа */
+.orders-table td, .orders-table th, .items-table td, .items-table th { vertical-align: top; }
+.orders-table tr.order-row { cursor: pointer; }
+.orders-table tr.order-row:hover td { background: #F3F7F6; }
+.orders-table .comment-cell { min-width: 12rem; max-width: 24rem; color: var(--muted); }
+.orders-table tfoot td, .items-table tfoot td { border-top: 2px solid var(--seam); }
+.nowrap { white-space: nowrap; }
+.tabs { display: flex; gap: .25rem; margin: 1rem 0; border-bottom: 2px solid var(--seam); overflow-x: auto; }
+.tabs a { display: flex; align-items: center; gap: .4rem; min-height: 3rem; padding: 0 1rem; white-space: nowrap;
+  text-decoration: none; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px; font-weight: 600; }
+.tabs a.active { color: var(--thread-dark); border-bottom-color: var(--thread); }
+.tab-count { font-size: .8125rem; padding: .05rem .5rem; border-radius: 999px; background: var(--seam); color: var(--ink); }
+.params { margin: 0 0 1rem; }
+.params div { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--seam); }
+.params dt { color: var(--muted); }
+.params dd { margin: 0; text-align: right; }
+.order-params textarea { width: 100%; font: inherit; padding: .5rem .75rem; border: 2px solid var(--seam); border-radius: .375rem;
+  background: var(--surface); color: var(--ink); }
+.qty-input { width: 6rem; min-height: 2.5rem; font: inherit; text-align: right; padding: .25rem .5rem; border: 2px solid var(--seam);
+  border-radius: .375rem; background: var(--surface); color: var(--ink); }
