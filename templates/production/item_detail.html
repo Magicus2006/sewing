@@ -1,0 +1,40 @@
+{% extends "app_base.html" %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="{% url 'order_detail' order.pk %}?tab=items">← {{ order.title }}</a></p>
+<h1>{% if item.number %}<span class="muted">{{ item.number }}</span> {% endif %}{{ item.name }}</h1>
+<p class="muted">{{ order.client.name }} · заказ «{{ order.title }}»</p>
+
+<dl class="params">
+  <div><dt>Выполнено</dt><dd><strong>{{ percent }}%</strong><span class="bar" aria-hidden="true"><i style="width: {{ percent }}%"></i></span></dd></div>
+  <div><dt>Количество</dt><dd>{{ item.qty }} шт.</dd></div>
+  {% if show_prices %}
+  <div><dt>Цена за изделие</dt><dd>{{ item.customer_price|floatformat:"2g" }} ₽</dd></div>
+  <div><dt>Сумма</dt><dd><strong>{{ total|floatformat:"2g" }} ₽</strong></dd></div>
+  <div><dt>Расчёт для цеха</dt><dd>налог {{ item.tax_pct }}%, раскрой {{ item.cutting_cost }} ₽, цех {{ item.shop_pct }}%</dd></div>
+  {% endif %}
+</dl>
+
+<h2>Тех. карта</h2>
+<p><a href="{% url 'item_ratesheet' order.pk item.pk %}">Таблица расценок: печать, Excel</a></p>
+<div class="scroll">
+<table class="t">
+  <thead><tr><th>№</th><th>Операция</th><th class="num">Расценка</th><th class="num">Сделано</th><th class="num">На проверке</th><th class="num">Осталось</th></tr></thead>
+  <tbody>
+  {% for p in progress %}
+    <tr>
+      <td>{{ p.op.seq }}</td>
+      <td>{{ p.op.name }}<span class="bar"><i style="width: {{ p.percent }}%"></i></span></td>
+      <td class="num">{{ p.op.rate }} ₽</td>
+      <td class="num">{{ p.confirmed }}</td>
+      <td class="num">{{ p.pending }}</td>
+      <td class="num">{{ p.remaining }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6" class="muted">В техкарте изделия нет операций.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

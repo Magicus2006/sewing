@@ -134,15 +134,15 @@ def test_entry_detail_actions_by_seamstress(client, users, org, item):
 
 def test_order_pages_by_role(client, users, org, item):
     login(client, users["master"])
-    url = reverse("order_detail", args=[item.order.pk]) + "?tab=items"   # операции и цены живут на вкладке «Изделия»
+    url = reverse("item_detail", args=[item.order.pk, item.pk])   # операции и цены живут на странице изделия
     html = client.get(url).content.decode()
-    assert "Операция 1" in html and "цена заказчика" not in html
+    assert "Операция 1" in html and "Расчёт для цеха" not in html
     assert client.post(reverse("order_detail", args=[item.order.pk]), {"status": "done"}).status_code == 403
     login(client, users["admin"])
-    assert "цена заказчика" in client.get(url).content.decode()
+    assert "Расчёт для цеха" in client.get(url).content.decode()
     login(client, users["chief"])
     html = client.get(url).content.decode()
-    assert "цена заказчика" not in html
+    assert "Расчёт для цеха" not in html
     client.post(reverse("order_detail", args=[item.order.pk]), {"status": "in_progress", "due_date": "2026-12-01", f"qty_{item.pk}": "20"})
     item.refresh_from_db(); item.order.refresh_from_db()
     assert item.qty == 20 and str(item.order.due_date) == "2026-12-01"

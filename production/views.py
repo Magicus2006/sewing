@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
-from journal.services import item_progress
+from journal.services import item_percent, item_progress
 from journal.views import role_required, staff_required
 
 from . import importer, itemform, ratesheet
@@ -96,9 +96,22 @@ def order_detail(request, pk):
     if show_prices:
         context["total"] = sum((i.customer_price * i.qty for i in item_list), Decimal("0"))
     if tab == "items":
-        rows = [{"item": i, "sum": i.customer_price * i.qty, "progress": item_progress(i)} for i in item_list]
+        rows = [{"item": i, "sum": i.customer_price * i.qty, "percent": item_percent(i)} for i in item_list]
         context.update(items=rows, qty_total=sum(i.qty for i in item_list))
     return render(request, "production/order_detail.html", context)
+
+
+@staff_required
+def item_detail(request, order_pk, item_pk):
+    """Страница изделия: его параметры и техкарта с ходом работ по операциям."""
+    order = get_object_or_404(visible_orders(request.user).select_related("client", "workshop"), pk=order_pk)
+    item = get_object_or_404(OrderItem.objects.select_related("template"), pk=item_pk, order=order)
+    progress = item_progress(item)
+    show_prices = request.user.role == "admin"
+    return render(request, "production/item_detail.html", {
+        "order": order, "item": item, "progress": progress, "percent": item_percent(item, progress),
+        "show_prices": show_prices, "total": item.customer_price * item.qty if show_prices else None,
+    })
 
 
 # ---------------------------------------------------------------- таблица расценок

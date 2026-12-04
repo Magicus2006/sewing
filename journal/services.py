@@ -93,6 +93,26 @@ def item_progress(item):
     return result
 
 
+def item_percent(item, progress=None):
+    """Процент выполнения изделия: доля подтверждённой работы по всем операциям.
+
+    Операции учитываются с весом расценки (длинная операция весит больше короткой). Если расценки нулевые,
+    считается просто доля подтверждённых штук от «операций × количество».
+    """
+    from decimal import ROUND_HALF_UP, Decimal
+
+    progress = item_progress(item) if progress is None else progress
+    if not progress or not item.qty:
+        return 0
+    qty = Decimal(item.qty)
+    weights = [Decimal(p["op"].rate or 0) for p in progress]
+    if sum(weights) <= 0:
+        weights = [Decimal(1)] * len(progress)
+    total = sum(w * qty for w in weights)
+    done = sum(w * min(Decimal(p["confirmed"]), qty) for w, p in zip(weights, progress))
+    return min(100, int((done * 100 / total).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+
+
 def refresh_order_status(order):
     """Статус заказа: in_progress с первой записи, done когда подтверждено всё. shipped не меняется."""
     order.refresh_from_db(fields=["status"])

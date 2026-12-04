@@ -108,7 +108,7 @@ def test_items_tab_table(client, users, two_items):
     client.force_login(users["admin"])
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()
     table = html.split('class="t items-table"')[1].split("</table>")[0]
-    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Название изделия", "Цена", "Кол-во", "Сумма"]
+    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Название изделия", "Процент выполнения", "Цена", "Кол-во", "Сумма"]
     assert "Блузка" in table and "Брюки" in table
     body = table.split("<tbody>")[1].split("</tbody>")[0]
     assert "37000" in digits(body) and "250250" in digits(body)   # 370,00 × 10 = 3700,00; 500,50 × 5 = 2502,50
@@ -120,7 +120,7 @@ def test_items_tab_hides_prices_from_non_admin(client, users, two_items):
     client.force_login(users["chief"])
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()
     table = html.split('class="t items-table"')[1].split("</table>")[0]
-    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Название изделия", "Кол-во"]
+    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Название изделия", "Процент выполнения", "Кол-во"]
     assert "37000" not in digits(table) and "6202" not in digits(html)
     client.force_login(users["master"])
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()

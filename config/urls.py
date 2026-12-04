@@ -16,6 +16,7 @@ urlpatterns = [
     path("orders/<int:pk>/", prod.order_detail, name="order_detail"),
     path("orders/<int:order_pk>/items/add/", prod.item_add, name="item_add"),
     path("items/ops-source/", prod.item_ops_source, name="item_ops_source"),
+    path("orders/<int:order_pk>/items/<int:item_pk>/", prod.item_detail, name="item_detail"),
     path("orders/<int:order_pk>/items/<int:item_pk>/ratesheet/", prod.item_ratesheet, name="item_ratesheet"),
     path("calculator/", prod.shop_calculator, name="shop_calculator"),
     path("techcards/", prod.techcard_list, name="techcard_list"),

@@ -45,51 +45,34 @@
   <input type="hidden" name="tab" value="items">
   <div class="scroll">
   <table class="t items-table">
-    <thead><tr><th>Название изделия</th>{% if show_prices %}<th class="num">Цена</th>{% endif %}<th class="num">Кол-во</th>{% if show_prices %}<th class="num">Сумма</th>{% endif %}</tr></thead>
+    <thead><tr><th>Название изделия</th><th class="num">Процент выполнения</th>{% if show_prices %}<th class="num">Цена</th>{% endif %}<th class="num">Кол-во</th>{% if show_prices %}<th class="num">Сумма</th>{% endif %}</tr></thead>
     <tbody>
       {% for row in items %}
-      <tr>
-        <td>{% if row.item.number %}<span class="muted">{{ row.item.number }}</span> {% endif %}<a href="#item-{{ row.item.pk }}">{{ row.item.name }}</a></td>
+      <tr class="item-row" data-href="{% url 'item_detail' order.pk row.item.pk %}">
+        <td>{% if row.item.number %}<span class="muted">{{ row.item.number }}</span> {% endif %}<a href="{% url 'item_detail' order.pk row.item.pk %}">{{ row.item.name }}</a></td>
+        <td class="num nowrap"><span class="pct-cell">{{ row.percent }}%</span><span class="bar" aria-hidden="true"><i style="width: {{ row.percent }}%"></i></span></td>
         {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
         <td class="num">{% if can_edit %}<label class="sr-only" for="qty_{{ row.item.pk }}">Количество: {{ row.item.name }}</label>
           <input id="qty_{{ row.item.pk }}" type="number" name="qty_{{ row.item.pk }}" min="1" inputmode="numeric" value="{{ row.item.qty }}" class="qty-input">{% else %}{{ row.item.qty }}{% endif %}</td>
         {% if show_prices %}<td class="num nowrap">{{ row.sum|floatformat:"2g" }} ₽</td>{% endif %}
       </tr>
       {% empty %}
-      <tr><td colspan="{% if show_prices %}4{% else %}2{% endif %}" class="muted">В заказе нет изделий.</td></tr>
+      <tr><td colspan="{% if show_prices %}5{% else %}3{% endif %}" class="muted">В заказе нет изделий.</td></tr>
       {% endfor %}
     </tbody>
     {% if items %}
-    <tfoot><tr><td><strong>Итого</strong></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}</tr></tfoot>
+    <tfoot><tr><td><strong>Итого</strong></td><td></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}</tr></tfoot>
     {% endif %}
   </table>
   </div>
   {% if can_edit and items %}<div class="actions"><button class="btn" type="submit">Сохранить количество</button></div>{% endif %}
 </form>
-
-{% for row in items %}
-<section id="item-{{ row.item.pk }}">
-  <h2>{% if row.item.number %}{{ row.item.number }} · {% endif %}{{ row.item.name }}: ход работ</h2>
-  <p class="muted">Количество: {{ row.item.qty }}{% if show_prices %} · цена заказчика {{ row.item.customer_price }} ₽, налог {{ row.item.tax_pct }}%, раскрой {{ row.item.cutting_cost }} ₽, цех {{ row.item.shop_pct }}%{% endif %}</p>
-  <p><a href="{% url 'item_ratesheet' order.pk row.item.pk %}">Таблица расценок: печать, Excel</a></p>
-  <div class="scroll">
-  <table class="t">
-    <thead><tr><th>№</th><th>Операция</th><th class="num">Расценка</th><th class="num">Сделано</th><th class="num">На проверке</th><th class="num">Осталось</th></tr></thead>
-    <tbody>
-    {% for p in row.progress %}
-      <tr>
-        <td>{{ p.op.seq }}</td>
-        <td>{{ p.op.name }}<span class="bar"><i style="width: {{ p.percent }}%"></i></span></td>
-        <td class="num">{{ p.op.rate }} ₽</td>
-        <td class="num">{{ p.confirmed }}</td>
-        <td class="num">{{ p.pending }}</td>
-        <td class="num">{{ p.remaining }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-</section>
-{% endfor %}
+<p class="muted">Нажмите на изделие, чтобы открыть его техкарту и ход работ.</p>
+<script>
+  // строка изделия целиком открывает изделие; поле количества и ссылка работают сами по себе
+  document.querySelectorAll('tr.item-row').forEach(function (tr) {
+    tr.addEventListener('click', function (e) { if (!e.target.closest('a, input, label')) location.href = tr.dataset.href; });
+  });
+</script>
 {% endif %}
 {% endblock %}
