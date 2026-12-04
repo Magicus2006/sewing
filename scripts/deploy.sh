@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Развёртывание и обновление приложения из GitHub на Ubuntu 22.04/24.04 или Debian 12.
 #
-# Первая установка (репозиторий приватный, нужен токен GitHub с правом чтения):
-#   export GITHUB_TOKEN=...            # fine-grained токен, Contents: Read-only
+# Токен GitHub (репозиторий приватный, нужен fine-grained токен с Contents: Read-only) хранится в файле
+# /etc/shveya/deploy.env с правами 600. Создать или обновить его:  sudo bash scripts/setup-token.sh
+# Скрипт сам читает этот файл, поэтому токен не нужно экспортировать вручную.
+# Проверить токен и место на диске, ничего не устанавливая:  sudo bash scripts/deploy.sh --check
+#
+# Первая установка (когда кода на сервере ещё нет):
+#   export GITHUB_TOKEN=...
 #   curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
 #     https://raw.githubusercontent.com/Magicus2006/sewing/main/scripts/deploy.sh -o deploy.sh
 #   sudo -E bash deploy.sh --domain shveya.example.com --email you@example.com \
@@ -25,6 +30,9 @@ PORT=""
 FIREWALL=0
 USE_CERTBOT=1
 TOUCH_NGINX=1
+CHECK_ONLY=0
+DEPLOY_ENV_FILE="${DEPLOY_ENV_FILE:-/etc/shveya/deploy.env}"   # здесь лежит токен GitHub
+MIN_FREE_MB="${MIN_FREE_MB:-1500}"                              # меньше этого свободного места деплой не начинается
 
 usage() {
   cat <<USAGE
@@ -41,9 +49,12 @@ usage() {
   --skip-nginx          не трогать nginx вообще: скрипт напечатает блок для вашей конфигурации
   --no-certbot          не выпускать сертификат (у вас свой способ получения HTTPS)
   --firewall            настроить ufw (по умолчанию не трогаем фаервол)
-Переменные окружения:
+  --check               только проверить токен GitHub и свободное место, ничего не устанавливая
+Токен и пароль берутся из переменных окружения или из файла $DEPLOY_ENV_FILE (права 600; создаётся
+скриптом scripts/setup-token.sh). Переменная окружения важнее файла.
   GITHUB_TOKEN          токен для приватного репозитория (в настройках git не сохраняется)
   ADMIN_PASSWORD        пароль первого администратора (если не задан, спросим в терминале)
+  MIN_FREE_MB           сколько МБ должно быть свободно перед установкой, по умолчанию 1500
 USAGE
 }
 
@@ -59,6 +70,7 @@ while [ $# -gt 0 ]; do
     --skip-nginx) TOUCH_NGINX=0; shift ;;
     --no-certbot) USE_CERTBOT=0; shift ;;
     --firewall) FIREWALL=1; shift ;;
+    --check) CHECK_ONLY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Неизвестный параметр: $1" >&2; usage; exit 1 ;;
   esac
@@ -67,10 +79,80 @@ done
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
 
+# --- файл с токеном: читается как набор строк КЛЮЧ=значение и никогда не выполняется как команды ---
+load_deploy_env() {
+  [ -f "$DEPLOY_ENV_FILE" ] || return 0
+  local mode line key value
+  mode="$(stat -c %a "$DEPLOY_ENV_FILE")"
+  case "$mode" in
+    600|400) ;;
+    *) die "файл $DEPLOY_ENV_FILE доступен другим пользователям (права $mode). Выполните: chmod 600 $DEPLOY_ENV_FILE" ;;
+  esac
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in ''|'#'*) continue ;; esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    value="${value#\"}"; value="${value%\"}"; value="${value#\'}"; value="${value%\'}"
+    case "$key" in
+      GITHUB_TOKEN|ADMIN_PASSWORD) [ -n "${!key:-}" ] || export "$key=$value" ;;   # переменная окружения важнее файла
+    esac
+  done < "$DEPLOY_ENV_FILE"
+}
+
+free_mb() { # свободно МБ на разделе с каталогом $1 (если его ещё нет, берётся родительский)
+  local dir="$1"
+  while [ ! -d "$dir" ] && [ "$dir" != "/" ]; do dir="$(dirname "$dir")"; done
+  df -Pk "$dir" | awk 'NR==2 {print int($4/1024)}'
+}
+
+check_disk() {
+  local have dir lowest=""
+  for dir in "$APP_DIR" /var/lib/docker; do
+    [ -d "$dir" ] || [ "$dir" = "$APP_DIR" ] || continue
+    have="$(free_mb "$dir")"
+    if [ -z "$lowest" ] || [ "$have" -lt "$lowest" ]; then lowest="$have"; fi
+  done
+  if [ "$lowest" -lt "$MIN_FREE_MB" ]; then
+    printf 'Мало места на диске: свободно %s МБ, нужно не меньше %s МБ.\n' "$lowest" "$MIN_FREE_MB" >&2
+    printf 'Освободите место (apt-get clean; journalctl --vacuum-size=50M; docker builder prune -f) или увеличьте диск.\n' >&2
+    return 1
+  fi
+  printf 'Диск: свободно %s МБ (нужно %s МБ), ok\n' "$lowest" "$MIN_FREE_MB"
+}
+
+check_token() { # проверка доступа к репозиторию через API GitHub; токен не попадает в список процессов
+  local code
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    code="$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" \
+      | curl -sS -o /dev/null -w '%{http_code}' -K - "https://api.github.com/repos/${REPO}" 2>/dev/null || true)"
+  else
+    code="$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/${REPO}" 2>/dev/null || true)"
+  fi
+  case "$code" in
+    200) if [ -n "${GITHUB_TOKEN:-}" ]; then echo "Токен GitHub: ok (доступ к ${REPO} есть)"; else echo "Токен не задан, но репозиторий открыт: ok"; fi ;;
+    401) echo "Токен GitHub неверный или отозван. Создайте новый и выполните: sudo bash scripts/setup-token.sh" >&2; return 1 ;;
+    403|404)
+      if [ -n "${GITHUB_TOKEN:-}" ]; then echo "У токена нет доступа к ${REPO}: нужен fine-grained токен на этот репозиторий с правом Contents: Read-only." >&2
+      else echo "Токен GitHub не задан, репозиторий приватный. Выполните: sudo bash scripts/setup-token.sh" >&2; fi
+      return 1 ;;
+    *) echo "Не удалось связаться с GitHub (ответ: ${code:-нет}). Проверьте интернет на сервере." >&2; return 1 ;;
+  esac
+}
+
 env_get() { # значение ключа из существующего .env (пусто, если нет)
   [ -f "$APP_DIR/.env" ] || return 0
   grep -m1 "^$1=" "$APP_DIR/.env" | cut -d= -f2- || true
 }
+
+load_deploy_env
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  rc=0
+  check_disk || rc=1
+  check_token || rc=1
+  [ "$rc" -eq 0 ] && echo "Всё готово к деплою." || echo "Деплой пока запускать не стоит." >&2
+  exit "$rc"
+fi
 
 # Повторный запуск без параметров: берём прежние настройки из .env, чтобы ничего не сбросить.
 if [ -f "$APP_DIR/.env" ]; then
@@ -104,7 +186,7 @@ git_auth() {
   if [ -n "${GITHUB_TOKEN:-}" ]; then
     local basic
     basic="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-    git -c "http.extraheader=Authorization: Basic ${basic}" "$@"
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="Authorization: Basic ${basic}" git "$@"
   else
     git "$@"
   fi
@@ -140,6 +222,10 @@ server {
 NGINX
 }
 
+# --- 0. место на диске: сборка образа требует запаса, иначе она оборвётся на полпути ---
+log "Проверяю место на диске"
+check_disk || die "деплой не начат. Чтобы пропустить проверку, задайте MIN_FREE_MB=0 (не рекомендуется)."
+
 # --- 1. пакеты (ставим только то, чего нет) ---
 log "Проверяю пакеты"
 export DEBIAN_FRONTEND=noninteractive
@@ -170,7 +256,7 @@ fi
 if [ -d "$APP_DIR/.git" ]; then
   log "Обновляю код из GitHub"
   git_auth -C "$APP_DIR" fetch origin "$BRANCH" \
-    || die "не удалось получить код из GitHub. Для приватного репозитория задайте токен: export GITHUB_TOKEN=..."
+    || die "не удалось получить код из GitHub. Для приватного репозитория сохраните токен: sudo bash scripts/setup-token.sh (или export GITHUB_TOKEN=...)"
   git -C "$APP_DIR" checkout "$BRANCH"
   git -C "$APP_DIR" reset --hard "origin/$BRANCH"
   FIRST_INSTALL=0

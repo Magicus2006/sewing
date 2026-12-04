@@ -54,3 +54,20 @@
 Копии базы лежат в `/var/backups/shveya`. Восстановление:
 
     gunzip -c /var/backups/shveya/db-ГГГГ-ММ-ДД.sql.gz | docker compose exec -T db psql -U shveya shveya
+
+
+## Токен GitHub для деплоя
+
+Репозиторий приватный, поэтому серверу нужен токен GitHub (fine-grained, только на этот репозиторий, право Contents: Read-only).
+Он хранится в файле `/etc/shveya/deploy.env` с правами 600 (образец: `deploy.env.example`). В git этот файл не попадает.
+
+```
+sudo bash scripts/setup-token.sh        # спросит токен (ввод скрыт), проверит его через GitHub и сохранит
+sudo bash scripts/deploy.sh --check     # проверить токен и свободное место, ничего не устанавливая
+sudo bash scripts/deploy.sh             # обновить сервер: токен берётся из файла, экспортировать его не нужно
+sudo bash scripts/setup-token.sh --remove   # удалить токен из файла (например, после отзыва)
+```
+
+`deploy.sh` не начинает деплой, если на диске свободно меньше 1500 МБ (`MIN_FREE_MB`). Файл с токеном читается как строки
+`КЛЮЧ=значение`, команды из него не выполняются, а если права шире 600, скрипт остановится. Переменная окружения
+`GITHUB_TOKEN` важнее файла.
