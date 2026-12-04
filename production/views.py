@@ -1,11 +1,12 @@
+import json
 from datetime import date
-
-from django.contrib import messages
 from decimal import Decimal, InvalidOperation
 
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError
 from django.db.models import DecimalField, ExpressionWrapper, F, Sum
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
 from django.utils.text import slugify
@@ -14,12 +15,13 @@ from django.views.decorators.http import require_http_methods
 from journal.services import item_progress
 from journal.views import role_required, staff_required
 
-from . import importer, ratesheet
+from . import importer, itemform, ratesheet
 from .calc import SHOP_PCTS, CalcError, estimate
-from .models import OrderItem, OrderStatus, ProductTemplate
-from .services import template_totals
-from .utils import format_hms
+from .models import Order, OrderItem, OrderStatus, ProductTemplate
+from .numbering import next_number, suggest_prefix
 from .scope import visible_orders
+from .services import create_item, template_totals
+from .utils import format_hms
 
 
 ORDER_TABS = ("params", "items")
@@ -121,6 +123,77 @@ def item_ratesheet(request, order_pk, item_pk):
     return render(request, "production/ratesheet.html", {
         "sheet": sheet, "back_url": reverse("order_detail", args=[order.pk]), "form": None,
     })
+
+
+# ---------------------------------------------------------------- новое изделие в заказе
+
+def _source_options():
+    """Откуда можно скопировать техкарту: готовые техкарты и изделия из других заказов."""
+    templates = [{"value": f"template:{t.pk}", "label": f"{t.code} {t.name}"} for t in ProductTemplate.objects.all()]
+    items = []
+    qs = (OrderItem.objects.filter(operations__isnull=False).select_related("order").distinct().order_by("-pk")[:300])
+    for i in qs:
+        items.append({"value": f"item:{i.pk}", "label": f"{i.number or '—'} · {i.name} · {i.order.title}"})
+    return templates, items
+
+
+def _ops_payload(ops):
+    return [
+        {"name": o.name, "sample_time_sec": o.sample_time_sec, "sample_qty": o.sample_qty, "mode": o.mode,
+         "fixed_rate": str(o.fixed_rate).replace(".", ",") if o.fixed_rate is not None else ""}
+        for o in ops
+    ]
+
+
+@admin_required
+@require_http_methods(["GET", "POST"])
+def item_add(request, order_pk):
+    """Окно «Новое изделие»: вкладка «Основные параметры» и вкладка «Тех. карта»."""
+    order = get_object_or_404(Order.objects.select_related("client"), pk=order_pk)
+    client = order.client
+    if request.method == "POST":
+        cleaned, errors, values = itemform.parse(request.POST, client)
+        if cleaned:
+            try:
+                item = create_item(order, **cleaned)
+            except CalcError as exc:
+                # ошибка по операции показывается на вкладке техкарты, остальное (цена, налог, процент) на основной
+                errors["operations" if str(exc).startswith("Операция") else "customer_price"] = str(exc)
+            except IntegrityError:
+                errors["number"] = "Этот номер только что заняли. Выберите другой."
+            else:
+                messages.success(request, f"Изделие {item.number} «{item.name}» добавлено.")
+                return redirect(f"{reverse('order_detail', args=[order.pk])}?tab=items")
+        try:
+            ops = json.loads(values["operations"] or "[]")
+        except ValueError:
+            ops = []
+        tab = itemform.first_error_tab(errors)
+    else:
+        values = {"name": "", "number": next_number(client), "customer_price": "", "qty": "1", "total": "", "edited": "",
+                  "template_id": "", "tax_pct": "8", "cutting_cost": "15", "shop_pct": "60"}
+        errors, ops, tab = {}, [], "params"
+    templates, items = _source_options()
+    return render(request, "production/item_add.html", {
+        "order": order, "client": client, "values": values, "errors": errors, "ops": ops, "tab": tab,
+        "template_options": templates, "item_options": items, "suggested_prefix": client.prefix or suggest_prefix(client),
+        "ops_url": reverse("item_ops_source"),
+    })
+
+
+@admin_required
+def item_ops_source(request):
+    """JSON с операциями техкарты или изделия: для кнопок «Скопировать» в окне нового изделия."""
+    kind, pk = request.GET.get("kind", ""), request.GET.get("id", "")
+    if not pk.isdigit() or kind not in ("template", "item"):
+        return JsonResponse({"error": "Неверный запрос."}, status=400)
+    if kind == "template":
+        src = get_object_or_404(ProductTemplate, pk=int(pk))
+        ops, name, template_id = src.operations.order_by("seq"), src.name, src.pk
+    else:
+        src = get_object_or_404(OrderItem, pk=int(pk))
+        ops, name, template_id = src.operations.order_by("seq"), src.name, src.template_id
+    return JsonResponse({"name": name, "template_id": template_id, "ops": _ops_payload(ops)})
 
 
 @admin_required

@@ -39,6 +39,7 @@
 </form>
 
 {% else %}
+{% if user.is_admin_role %}<p><a class="btn" href="{% url 'item_add' order.pk %}">+ Добавить изделие</a></p>{% endif %}
 <form method="post">
   {% csrf_token %}
   <input type="hidden" name="tab" value="items">
@@ -48,7 +49,7 @@
     <tbody>
       {% for row in items %}
       <tr>
-        <td><a href="#item-{{ row.item.pk }}">{{ row.item.name }}</a></td>
+        <td>{% if row.item.number %}<span class="muted">{{ row.item.number }}</span> {% endif %}<a href="#item-{{ row.item.pk }}">{{ row.item.name }}</a></td>
         {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
         <td class="num">{% if can_edit %}<label class="sr-only" for="qty_{{ row.item.pk }}">Количество: {{ row.item.name }}</label>
           <input id="qty_{{ row.item.pk }}" type="number" name="qty_{{ row.item.pk }}" min="1" inputmode="numeric" value="{{ row.item.qty }}" class="qty-input">{% else %}{{ row.item.qty }}{% endif %}</td>
@@ -68,7 +69,7 @@
 
 {% for row in items %}
 <section id="item-{{ row.item.pk }}">
-  <h2>{{ row.item.name }}: ход работ</h2>
+  <h2>{% if row.item.number %}{{ row.item.number }} · {% endif %}{{ row.item.name }}: ход работ</h2>
   <p class="muted">Количество: {{ row.item.qty }}{% if show_prices %} · цена заказчика {{ row.item.customer_price }} ₽, налог {{ row.item.tax_pct }}%, раскрой {{ row.item.cutting_cost }} ₽, цех {{ row.item.shop_pct }}%{% endif %}</p>
   <p><a href="{% url 'item_ratesheet' order.pk row.item.pk %}">Таблица расценок: печать, Excel</a></p>
   <div class="scroll">

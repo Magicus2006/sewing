@@ -1,18 +1,38 @@
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
 
 from .calc import MODE_FIXED, MODE_TIME
+
+
+PREFIX_VALIDATOR = RegexValidator(
+    r"^([A-Z]{2}|[А-ЯЁ]{2})$", "Префикс: две заглавные буквы, только русские или только латинские."
+)
+NUMBER_VALIDATOR = RegexValidator(
+    r"^([A-Z]{2}|[А-ЯЁ]{2})\d{2,}$", "Номер: две буквы и не меньше двух цифр, например ВК01. Буквы только русские или только латинские."
+)
 
 
 class Client(models.Model):
     name = models.CharField("Клиент", max_length=200)
     phone = models.CharField("Телефон", max_length=40, blank=True)
     note = models.TextField("Примечание", blank=True)
+    prefix = models.CharField(
+        "Префикс номеров", max_length=2, blank=True, validators=[PREFIX_VALIDATOR],
+        help_text="Две буквы, с них начинаются номера изделий клиента (например ВК01, ВК02). Если пусто, префикс подберётся по названию при первом изделии.",
+    )
 
     class Meta:
         verbose_name = "Клиент"
         verbose_name_plural = "Клиенты"
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["prefix"], condition=~models.Q(prefix=""), name="uniq_client_prefix"),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.prefix = (self.prefix or "").strip().upper()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
@@ -84,6 +104,10 @@ class OrderItem(models.Model):
     template = models.ForeignKey(
         ProductTemplate, verbose_name="Техкарта", null=True, blank=True, on_delete=models.SET_NULL
     )
+    number = models.CharField(
+        "Номер", max_length=12, unique=True, null=True, blank=True, validators=[NUMBER_VALIDATOR],
+        help_text="Уникальный: префикс из двух букв и номер, например ВК01.",
+    )
     name = models.CharField("Изделие", max_length=200)
     qty = models.PositiveIntegerField("Количество")
     customer_price = models.DecimalField("Цена заказчика, ₽", max_digits=12, decimal_places=2)
@@ -96,7 +120,11 @@ class OrderItem(models.Model):
         verbose_name_plural = "Изделия в заказе"
 
     def __str__(self):
-        return f"{self.name} × {self.qty}"
+        return f"{self.number} {self.name} × {self.qty}" if self.number else f"{self.name} × {self.qty}"
+
+    def save(self, *args, **kwargs):
+        self.number = (self.number or "").strip().upper() or None   # пустой номер хранится как NULL, иначе уникальность сломается
+        super().save(*args, **kwargs)
 
     def clean(self):
         if self.qty is not None and self.qty <= 0:

@@ -26,8 +26,8 @@ def fill_item_operations(request, item):
 
 @admin.register(Client)
 class ClientAdmin(admin.ModelAdmin):
-    list_display = ("name", "phone")
-    search_fields = ("name", "phone")
+    list_display = ("name", "prefix", "phone")
+    search_fields = ("name", "phone", "prefix")
 
 
 class TemplateOperationInline(admin.TabularInline):
@@ -77,7 +77,8 @@ class ItemOperationInline(admin.TabularInline):
 
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):
-    list_display = ("name", "order", "qty", "customer_price", "operations_count")
+    list_display = ("number", "name", "order", "qty", "customer_price", "operations_count")
+    search_fields = ("number", "name")
     inlines = [ItemOperationInline]
     actions = ["fill_from_techcard"]
 

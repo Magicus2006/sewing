@@ -1,0 +1,120 @@
+{% extends "app_base.html" %}
+{% load static %}
+{% block title %}Новое изделие{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="{% url 'order_detail' order.pk %}?tab=items">← {{ order.title }}</a></p>
+<h1>Новое изделие</h1>
+<p class="muted">Заказ «{{ order.title }}» · {{ client.name }}</p>
+
+{% if errors %}
+<div role="alert" class="error">
+  <strong>Изделие не добавлено:</strong>
+  <ul>{% for msg in errors.values %}<li>{{ msg }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<form method="post" id="item-form" data-tab="{{ tab }}" data-ops-url="{{ ops_url }}" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="operations" id="operations-json" value="">
+  <input type="hidden" name="edited" id="edited" value="{{ values.edited }}">
+  <input type="hidden" name="template_id" id="template-id" value="{{ values.template_id }}">
+
+  <div class="tabs" role="tablist" aria-label="Разделы изделия">
+    <button type="button" role="tab" data-tab="params" id="tab-params" aria-controls="panel-params">Основные параметры</button>
+    <button type="button" role="tab" data-tab="techcard" id="tab-techcard" aria-controls="panel-techcard">Тех. карта <span class="tab-count" id="ops-count">0</span></button>
+  </div>
+
+  <section role="tabpanel" data-panel="params" id="panel-params" aria-labelledby="tab-params">
+    <div class="field {% if errors.name %}has-error{% endif %}">
+      <label for="f-name">Название изделия</label>
+      <input id="f-name" class="big-input" name="name" value="{{ values.name }}" autocomplete="off" required placeholder="например, Блузка">
+      {% if errors.name %}<p class="field-error">{{ errors.name }}</p>{% endif %}
+    </div>
+
+    <div class="field {% if errors.number %}has-error{% endif %}">
+      <label for="f-number">Номер изделия</label>
+      <input id="f-number" class="big-input" name="number" value="{{ values.number }}" autocomplete="off" maxlength="12" placeholder="{{ suggested_prefix }}01" aria-describedby="number-hint">
+      <p class="muted" id="number-hint">Две буквы и номер, например {{ suggested_prefix }}01. Префикс клиента: <strong>{{ suggested_prefix }}</strong>{% if not client.prefix %} (подобран по названию клиента, закрепится за ним после первого изделия){% endif %}. Свободный номер подставлен сам, его можно изменить. Если очистить поле, он подставится автоматически.</p>
+      {% if errors.number %}<p class="field-error">{{ errors.number }}</p>{% endif %}
+    </div>
+
+    <div class="money-grid">
+      <div class="field {% if errors.customer_price %}has-error{% endif %}">
+        <label for="f-price">Цена за изделие, ₽</label>
+        <input id="f-price" class="big-input num-in" name="customer_price" value="{{ values.customer_price }}" inputmode="decimal" autocomplete="off">
+        {% if errors.customer_price %}<p class="field-error">{{ errors.customer_price }}</p>{% endif %}
+      </div>
+      <div class="field {% if errors.qty %}has-error{% endif %}">
+        <label for="f-qty">Количество, шт.</label>
+        <input id="f-qty" class="big-input num-in" name="qty" value="{{ values.qty }}" inputmode="numeric" autocomplete="off">
+        {% if errors.qty %}<p class="field-error">{{ errors.qty }}</p>{% endif %}
+      </div>
+      <div class="field {% if errors.total %}has-error{% endif %}">
+        <label for="f-total">Сумма, ₽</label>
+        <input id="f-total" class="big-input num-in" name="total" value="{{ values.total }}" inputmode="decimal" autocomplete="off" aria-describedby="total-hint">
+        {% if errors.total %}<p class="field-error">{{ errors.total }}</p>{% endif %}
+      </div>
+    </div>
+    <p class="muted" id="total-hint">Цена или количество меняются, и сумма пересчитывается. Сумма меняется, и пересчитывается цена за изделие.</p>
+
+    <details class="calc-more" {% if errors.tax_pct or errors.cutting_cost or errors.shop_pct %}open{% endif %}>
+      <summary>Расчёт для цеха: налог {{ values.tax_pct }}% · раскрой {{ values.cutting_cost }} ₽ · цех {{ values.shop_pct }}% <span class="muted">(изменить)</span></summary>
+      <div class="calc-grid three">
+        <div class="field {% if errors.tax_pct %}has-error{% endif %}"><label for="f-tax">Налог, %</label><input id="f-tax" name="tax_pct" value="{{ values.tax_pct }}" inputmode="decimal">{% if errors.tax_pct %}<p class="field-error">{{ errors.tax_pct }}</p>{% endif %}</div>
+        <div class="field {% if errors.cutting_cost %}has-error{% endif %}"><label for="f-cut">Раскрой, ₽</label><input id="f-cut" name="cutting_cost" value="{{ values.cutting_cost }}" inputmode="decimal">{% if errors.cutting_cost %}<p class="field-error">{{ errors.cutting_cost }}</p>{% endif %}</div>
+        <div class="field {% if errors.shop_pct %}has-error{% endif %}"><label for="f-shop">Процент цеха, %</label><input id="f-shop" name="shop_pct" value="{{ values.shop_pct }}" inputmode="decimal">{% if errors.shop_pct %}<p class="field-error">{{ errors.shop_pct }}</p>{% endif %}</div>
+      </div>
+      <p class="muted">Из цены вычитается налог и раскрой, из остатка в цех идёт заданный процент. По этому фонду считаются расценки операций.</p>
+    </details>
+    <p><button type="button" class="btn secondary" data-goto="techcard">Далее: тех. карта →</button></p>
+  </section>
+
+  <section role="tabpanel" data-panel="techcard" id="panel-techcard" aria-labelledby="tab-techcard" hidden>
+    {% if errors.operations %}<p class="field-error" role="alert">{{ errors.operations }}</p>{% endif %}
+    <div class="copy-box">
+      <label for="src">Взять операции из</label>
+      <select id="src">
+        <option value="">Выберите техкарту или изделие…</option>
+        {% if template_options %}<optgroup label="Техкарты">{% for o in template_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
+        {% if item_options %}<optgroup label="Изделия из заказов">{% for o in item_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
+      </select>
+      <div class="copy-actions">
+        <button type="button" class="btn secondary" id="copy-replace">Заменить операции</button>
+        <button type="button" class="btn secondary" id="copy-append">Добавить в конец</button>
+      </div>
+      <p class="muted" id="copy-status" role="status"></p>
+    </div>
+
+    <div class="scroll">
+    <table class="t ops-table">
+      <thead><tr><th></th><th>№</th><th>Операция</th><th>Время замера, м:сс</th><th>Штук в замере</th><th>Расчёт</th><th>Фикс. сумма, ₽</th><th></th></tr></thead>
+      <tbody id="ops-body"></tbody>
+    </table>
+    </div>
+    <p><button type="button" class="btn secondary" id="add-op">+ Добавить операцию</button></p>
+    <p class="muted" id="ops-summary"></p>
+    <p class="muted">Строки можно менять местами: потяните за значок ⠿. Время замера: например 4:30 для 4 минут 30 секунд или 270 для секунд. Расценки операций посчитаются при добавлении изделия.</p>
+  </section>
+
+  <div class="actions sticky-actions">
+    <button class="btn" type="submit">Добавить изделие</button>
+    <a href="{% url 'order_detail' order.pk %}?tab=items">Отмена</a>
+  </div>
+</form>
+
+<template id="op-row">
+  <tr class="op-row">
+    <td><span class="op-handle" title="Перетащите, чтобы поменять порядок" aria-label="Перетащить операцию">⠿</span></td>
+    <td class="op-seq num"></td>
+    <td><input class="op-name" type="text" maxlength="200" aria-label="Название операции" autocomplete="off"></td>
+    <td><input class="op-time" type="text" inputmode="numeric" aria-label="Время замера" placeholder="м:сс" autocomplete="off"></td>
+    <td><input class="op-qty" type="text" inputmode="numeric" aria-label="Штук в замере" value="1" autocomplete="off"></td>
+    <td><select class="op-mode" aria-label="Вид расчёта"><option value="time">По времени</option><option value="fixed">Фикс. сумма</option></select></td>
+    <td><input class="op-fixed" type="text" inputmode="decimal" aria-label="Фиксированная сумма" disabled autocomplete="off"></td>
+    <td><button type="button" class="op-del" aria-label="Удалить операцию">×</button></td>
+  </tr>
+</template>
+{{ ops|json_script:"initial-ops" }}
+<script src="{% static 'js/item_form.js' %}"></script>
+{% endblock %}

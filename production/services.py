@@ -85,3 +85,32 @@ def template_totals(template):
         if op.mode == MODE_FIXED and op.fixed_rate is not None:
             fixed += op.fixed_rate
     return {"count": count, "seconds": int(seconds), "fixed": fixed}
+
+
+@transaction.atomic
+def create_item(order, *, name, number, qty, customer_price, tax_pct, cutting_cost, shop_pct, operations, template=None):
+    """Создаёт изделие заказа с собственной техкартой и считает расценки.
+
+    operations: список словарей name, sample_time_sec, sample_qty, mode, fixed_rate в нужном порядке; номера 1..n ставятся здесь.
+    Если расчёт невозможен (CalcError), ничего не сохраняется. Если у клиента ещё нет префикса, он берётся из номера изделия.
+    """
+    from .numbering import prefix_taken, split_number
+
+    item = OrderItem.objects.create(
+        order=order, template=template, number=number, name=name, qty=qty,
+        customer_price=customer_price, tax_pct=tax_pct, cutting_cost=cutting_cost, shop_pct=shop_pct,
+    )
+    ItemOperation.objects.bulk_create(
+        ItemOperation(
+            item=item, seq=seq, name=op["name"], sample_time_sec=op["sample_time_sec"], sample_qty=op["sample_qty"],
+            mode=op["mode"], fixed_rate=None if op.get("fixed_rate") in ("", None) else op["fixed_rate"],
+        )
+        for seq, op in enumerate(operations, start=1)
+    )
+    recalculate_item(item)
+    client = order.client
+    parts = split_number(item.number)
+    if not client.prefix and parts and not prefix_taken(parts[0], exclude_client_id=client.pk):
+        client.prefix = parts[0]
+        client.save(update_fields=["prefix"])
+    return item
