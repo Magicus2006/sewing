@@ -143,9 +143,10 @@ def test_order_pages_by_role(client, users, org, item):
     login(client, users["chief"])
     html = client.get(url).content.decode()
     assert "Расчёт для цеха" not in html
+    # количество в заказе не правится (его меняют на странице изделия), статус и срок правятся
     client.post(reverse("order_detail", args=[item.order.pk]), {"status": "in_progress", "due_date": "2026-12-01", f"qty_{item.pk}": "20"})
     item.refresh_from_db(); item.order.refresh_from_db()
-    assert item.qty == 20 and str(item.order.due_date) == "2026-12-01"
+    assert item.qty == 10 and str(item.order.due_date) == "2026-12-01" and item.order.status == "in_progress"
 
 
 def test_chief_of_other_workshop_cannot_see_order(client, users, org, item):
@@ -155,11 +156,12 @@ def test_chief_of_other_workshop_cannot_see_order(client, users, org, item):
     assert client.get(reverse("order_detail", args=[item.order.pk])).status_code == 404
 
 
-def test_rates_unchanged_after_qty_change_in_order_page(client, users, org, item):
+def test_rates_unchanged_after_qty_change_on_item_page(client, users, org, item):
     before = list(item.operations.order_by("seq").values_list("rate", flat=True))
     login(client, users["admin"])
-    client.post(reverse("order_detail", args=[item.order.pk]), {"status": "new", f"qty_{item.pk}": "275"})
-    assert list(item.operations.order_by("seq").values_list("rate", flat=True)) == before
+    client.post(reverse("item_detail", args=[item.order.pk, item.pk]), {"customer_price": "370", "qty": "275", "edited": "price"})
+    item.refresh_from_db()
+    assert item.qty == 275 and list(item.operations.order_by("seq").values_list("rate", flat=True)) == before
 
 
 def test_seamstress_can_enter_old_date_while_period_open(client, users, org, item):

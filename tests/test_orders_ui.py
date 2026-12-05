@@ -124,7 +124,6 @@ def test_items_tab_hides_prices_from_non_admin(client, users, two_items):
     assert "37000" not in digits(table) and "6202" not in digits(html)
     client.force_login(users["master"])
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()
-    assert 'name="qty_' not in html                           # мастер количество не меняет
     assert "Сумма заказа" not in client.get(reverse("order_detail", args=[two_items.pk])).content.decode()
 
 
@@ -146,7 +145,7 @@ def test_params_tab_saves_comment_status_due_and_stays_on_tab(client, users, two
     assert (two_items.status, str(two_items.due_date), two_items.comment) == ("in_progress", "2026-12-20", "Новый комментарий")
 
 
-def test_items_tab_save_does_not_wipe_params(client, users, two_items):
+def test_order_page_does_not_change_quantity(client, users, two_items):
     two_items.due_date = "2026-12-20"
     two_items.save()
     item = two_items.items.get(name="Блузка")
@@ -154,9 +153,8 @@ def test_items_tab_save_does_not_wipe_params(client, users, two_items):
     resp = client.post(reverse("order_detail", args=[two_items.pk]), {"tab": "items", f"qty_{item.pk}": "25"})
     assert resp["Location"].endswith("?tab=items")
     item.refresh_from_db(); two_items.refresh_from_db()
-    assert item.qty == 25
-    assert str(two_items.due_date) == "2026-12-20" and two_items.comment == "Срочно, ткань от заказчика"
-    assert two_items.status == "new"
+    assert item.qty == 10                                                  # количество здесь больше не правится
+    assert str(two_items.due_date) == "2026-12-20" and two_items.comment == "Срочно, ткань от заказчика" and two_items.status == "new"
 
 
 def test_invalid_date_is_rejected_without_changes(client, users, two_items):

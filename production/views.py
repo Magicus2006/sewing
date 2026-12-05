@@ -17,7 +17,7 @@ from journal.services import item_percent, item_progress
 from journal.views import role_required, staff_required
 
 from . import importer, itemform, ratesheet
-from .history import EditError, apply_operations, history_rows, rows_from_snapshot
+from .history import EditError, apply_operations, history_rows, rows_from_snapshot, update_price_qty
 from .calc import SHOP_PCTS, CalcError, estimate
 from .models import Order, OrderItem, OrderStatus, ProductTemplate, TechCardRevision
 from .numbering import next_number, suggest_prefix
@@ -82,11 +82,6 @@ def order_detail(request, pk):
             fields.append("comment")
         if fields:
             order.save(update_fields=fields)
-        for item in order.items.all():
-            raw = request.POST.get(f"qty_{item.pk}", "")
-            if raw.isdigit() and int(raw) > 0 and int(raw) != item.qty:
-                item.qty = int(raw)
-                item.save(update_fields=["qty"])
         messages.success(request, "Заказ сохранён.")
         return redirect(here)
     show_prices = user.role == "admin"
@@ -104,17 +99,45 @@ def order_detail(request, pk):
 
 
 @staff_required
+@require_http_methods(["GET", "POST"])
 def item_detail(request, order_pk, item_pk):
-    """Страница изделия: его параметры и техкарта с ходом работ по операциям."""
-    order = get_object_or_404(visible_orders(request.user).select_related("client", "workshop"), pk=order_pk)
+    """Страница изделия: параметры, смена цены и количества, техкарта с ходом работ по операциям.
+
+    Администратор меняет цену, количество и сумму, начальник цеха только количество (цен он не видит).
+    """
+    user = request.user
+    order = get_object_or_404(visible_orders(user).select_related("client", "workshop"), pk=order_pk)
     item = get_object_or_404(OrderItem.objects.select_related("template"), pk=item_pk, order=order)
+    show_prices = user.role == "admin"
+    can_edit = user.role in ("admin", "chief")
+    form_values = {"customer_price": str(item.customer_price).replace(".", ","), "qty": str(item.qty),
+                   "total": str((item.customer_price * item.qty).quantize(Decimal("0.01"))).replace(".", ","), "edited": ""}
+    form_errors = {}
+    if request.method == "POST":
+        if not can_edit:
+            raise PermissionDenied
+        posted = {k: request.POST.get(k, "").strip() for k in ("customer_price", "qty", "total", "edited")}
+        if not show_prices:   # начальник цеха цену не видит и не меняет: она остаётся прежней
+            posted.update(customer_price=form_values["customer_price"], total="", edited="price")
+        form_values = posted
+        price, qty = itemform.parse_price_qty(form_values, form_errors)
+        if not form_errors:
+            try:
+                revision = update_price_qty(item, price, qty, user)
+            except CalcError as exc:
+                form_errors["customer_price"] = str(exc)
+                item.refresh_from_db()
+            else:
+                messages.success(request, "Изменения сохранены." if revision else "Изменений нет.")
+                return redirect("item_detail", order_pk=order.pk, item_pk=item.pk)
     progress = item_progress(item)
-    show_prices = request.user.role == "admin"
     return render(request, "production/item_detail.html", {
         "order": order, "item": item, "progress": progress, "percent": item_percent(item, progress),
-        "show_prices": show_prices, "total": item.customer_price * item.qty if show_prices else None,
-        "revisions_count": item.revisions.count(),
-    })
+        "show_prices": show_prices, "can_edit": can_edit, "total": item.customer_price * item.qty if show_prices else None,
+        "rates_total": sum((p["op"].rate for p in progress), Decimal("0")),
+        "revisions_count": item.revisions.count(), "form_values": form_values, "form_errors": form_errors,
+        "has_work": WorkEntry.objects.filter(item_operation__item=item).exists(),
+    }, status=400 if form_errors else 200)
 
 
 # ---------------------------------------------------------------- таблица расценок

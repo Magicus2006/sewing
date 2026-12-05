@@ -40,38 +40,32 @@
 
 {% else %}
 {% if user.is_admin_role %}<p><a class="btn" href="{% url 'item_add' order.pk %}">+ Добавить изделие</a></p>{% endif %}
-<form method="post">
-  {% csrf_token %}
-  <input type="hidden" name="tab" value="items">
-  <div class="scroll">
-  <table class="t items-table">
-    <thead><tr><th>Название изделия</th><th class="num">Процент выполнения</th>{% if show_prices %}<th class="num">Цена</th>{% endif %}<th class="num">Кол-во</th>{% if show_prices %}<th class="num">Сумма</th>{% endif %}</tr></thead>
-    <tbody>
-      {% for row in items %}
-      <tr class="item-row" data-href="{% url 'item_detail' order.pk row.item.pk %}">
-        <td>{% if row.item.number %}<span class="muted">{{ row.item.number }}</span> {% endif %}<a href="{% url 'item_detail' order.pk row.item.pk %}">{{ row.item.name }}</a></td>
-        <td class="num nowrap"><span class="pct-cell">{{ row.percent }}%</span><span class="bar" aria-hidden="true"><i style="width: {{ row.percent }}%"></i></span></td>
-        {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
-        <td class="num">{% if can_edit %}<label class="sr-only" for="qty_{{ row.item.pk }}">Количество: {{ row.item.name }}</label>
-          <input id="qty_{{ row.item.pk }}" type="number" name="qty_{{ row.item.pk }}" min="1" inputmode="numeric" value="{{ row.item.qty }}" class="qty-input">{% else %}{{ row.item.qty }}{% endif %}</td>
-        {% if show_prices %}<td class="num nowrap">{{ row.sum|floatformat:"2g" }} ₽</td>{% endif %}
-      </tr>
-      {% empty %}
-      <tr><td colspan="{% if show_prices %}5{% else %}3{% endif %}" class="muted">В заказе нет изделий.</td></tr>
-      {% endfor %}
-    </tbody>
-    {% if items %}
-    <tfoot><tr><td><strong>Итого</strong></td><td></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}</tr></tfoot>
-    {% endif %}
-  </table>
-  </div>
-  {% if can_edit and items %}<div class="actions"><button class="btn" type="submit">Сохранить количество</button></div>{% endif %}
-</form>
-<p class="muted">Нажмите на изделие, чтобы открыть его техкарту и ход работ.</p>
+<div class="scroll">
+<table class="t items-table">
+  <thead><tr><th>Название изделия</th><th class="num">Процент выполнения</th>{% if show_prices %}<th class="num">Цена</th>{% endif %}<th class="num">Кол-во</th>{% if show_prices %}<th class="num">Сумма</th>{% endif %}</tr></thead>
+  <tbody>
+    {% for row in items %}
+    <tr class="item-row" data-href="{% url 'item_detail' order.pk row.item.pk %}">
+      <td>{% if row.item.number %}<span class="muted">{{ row.item.number }}</span> {% endif %}<a href="{% url 'item_detail' order.pk row.item.pk %}">{{ row.item.name }}</a></td>
+      <td class="num nowrap"><span class="pct-cell">{{ row.percent }}%</span><span class="bar" aria-hidden="true"><i style="width: {{ row.percent }}%"></i></span></td>
+      {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
+      <td class="num">{{ row.item.qty }}</td>
+      {% if show_prices %}<td class="num nowrap">{{ row.sum|floatformat:"2g" }} ₽</td>{% endif %}
+    </tr>
+    {% empty %}
+    <tr><td colspan="{% if show_prices %}5{% else %}3{% endif %}" class="muted">В заказе нет изделий.</td></tr>
+    {% endfor %}
+  </tbody>
+  {% if items %}
+  <tfoot><tr><td><strong>Итого</strong></td><td></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}</tr></tfoot>
+  {% endif %}
+</table>
+</div>
+<p class="muted">Нажмите на изделие, чтобы открыть его техкарту, изменить цену и количество.</p>
 <script>
-  // строка изделия целиком открывает изделие; поле количества и ссылка работают сами по себе
+  // строка изделия целиком открывает изделие (ссылка в названии остаётся для клавиатуры)
   document.querySelectorAll('tr.item-row').forEach(function (tr) {
-    tr.addEventListener('click', function (e) { if (!e.target.closest('a, input, label')) location.href = tr.dataset.href; });
+    tr.addEventListener('click', function (e) { if (!e.target.closest('a')) location.href = tr.dataset.href; });
   });
 </script>
 {% endif %}

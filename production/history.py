@@ -121,7 +121,7 @@ def describe_changes(old, new):
     if old["params"] != new["params"]:
         names = {"customer_price": "цена", "tax_pct": "налог", "cutting_cost": "раскрой", "shop_pct": "процент цеха", "qty": "количество"}
         changed = [names[k] for k in names if old["params"].get(k) != new["params"].get(k)]
-        lines.append("Изменены параметры расчёта: " + ", ".join(changed))
+        lines.append("Изменены параметры изделия: " + ", ".join(changed))
     return lines or ["Изменений в операциях нет"]
 
 
@@ -170,6 +170,33 @@ def apply_operations(item, rows, user=None, note=""):
             op.save()
     recalculate_item(item)
     return record_revision(item, user, note)
+
+
+@transaction.atomic
+def update_price_qty(item, price, qty, user=None):
+    """Меняет цену и количество изделия. Цена влияет на расценки, поэтому они пересчитываются, а изменение пишется в историю.
+
+    Количество на расценки не влияет. Внесённая выработка хранит свои расценки и не меняется. В заметке версии суммы не
+    указываются: историю видят и те, кому цену заказчика показывать нельзя. Возвращает версию или None, если ничего не изменилось.
+    Если расчёт с новой ценой невозможен, бросает CalcError и ничего не сохраняет.
+    """
+    from .services import recalculate_item
+
+    price_changed, qty_changed = price != item.customer_price, qty != item.qty
+    if not (price_changed or qty_changed):
+        return None
+    ensure_baseline(item, user)
+    parts = []
+    if price_changed:
+        parts.append("изменена цена")
+    if qty_changed:
+        parts.append(f"количество {item.qty} → {qty}")
+    item.customer_price, item.qty = price, qty
+    item.save(update_fields=["customer_price", "qty"])
+    if price_changed:
+        recalculate_item(item)
+    note = ", ".join(parts)
+    return record_revision(item, user, note[:1].upper() + note[1:])
 
 
 def rows_from_snapshot(snap):

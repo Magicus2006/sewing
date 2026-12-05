@@ -78,6 +78,37 @@ def parse_operations(raw, errors):
     return ops
 
 
+def parse_price_qty(values, errors):
+    """Цена, количество и сумма: цена × количество = сумма, при изменении суммы пересчитывается цена.
+
+    values: строки customer_price, qty, total, edited. Если последним менялась сумма (edited == "total") или цены нет,
+    цена считается как сумма / количество, иначе сумма как цена × количество. Пересчитанные цена и сумма записываются
+    обратно в values, чтобы показать их в форме. Возвращает (цена или None, количество или None); ошибки попадают в errors.
+    """
+    qty = None
+    raw_qty = values["qty"]
+    if raw_qty.isdigit() and int(raw_qty) >= 1:
+        qty = int(raw_qty)
+    else:
+        errors["qty"] = "Количество: целое число не меньше 1."
+
+    price = _dec(values["customer_price"], "Цена за изделие", errors, "customer_price", allow_zero=False) if values["customer_price"] else None
+    total = _dec(values["total"], "Сумма", errors, "total", allow_zero=False) if values["total"] else None
+    if "customer_price" not in errors and "total" not in errors and qty:
+        if total is not None and (values["edited"] == "total" or price is None):
+            price = (total / qty).quantize(CENT, rounding=ROUND_HALF_UP)
+        elif price is not None:
+            price = price.quantize(CENT, rounding=ROUND_HALF_UP)
+        if price is None:
+            errors["customer_price"] = "Впишите цену за изделие или сумму."
+        elif price <= 0:
+            errors["customer_price"] = "Цена получилась нулевой: проверьте сумму и количество."
+        else:
+            values["customer_price"] = str(price).replace(".", ",")
+            values["total"] = str((price * qty).quantize(CENT)).replace(".", ",")
+    return price, qty
+
+
 def parse(post, client):
     """Возвращает (cleaned, errors, values). cleaned готов для services.create_item; values нужны, чтобы заново показать форму."""
     errors = {}
@@ -102,26 +133,7 @@ def parse(post, client):
     elif number_taken(number):
         errors["number"] = f"Номер {number} уже занят другим изделием (русские и латинские буквы-двойники считаются одинаковыми)."
 
-    qty = None
-    raw_qty = values["qty"]
-    if raw_qty.isdigit() and int(raw_qty) >= 1:
-        qty = int(raw_qty)
-    else:
-        errors["qty"] = "Количество: целое число не меньше 1."
-
-    price = _dec(values["customer_price"], "Цена за изделие", errors, "customer_price", allow_zero=False) if values["customer_price"] else None
-    total = _dec(values["total"], "Сумма", errors, "total", allow_zero=False) if values["total"] else None
-    if "customer_price" not in errors and "total" not in errors and qty:
-        # последним менялась сумма (или цены нет): цена = сумма / количество; иначе цена задана и сумма = цена × количество
-        if total is not None and (values["edited"] == "total" or price is None):
-            price = (total / qty).quantize(CENT, rounding=ROUND_HALF_UP)
-        if price is None:
-            errors["customer_price"] = "Впишите цену за изделие или сумму."
-        elif price <= 0:
-            errors["customer_price"] = "Цена получилась нулевой: проверьте сумму и количество."
-        else:
-            values["customer_price"] = str(price).replace(".", ",")
-            values["total"] = str((price * qty).quantize(CENT)).replace(".", ",")
+    price, qty = parse_price_qty(values, errors)
 
     tax = _dec(values["tax_pct"], "Налог", errors, "tax_pct")
     cutting = _dec(values["cutting_cost"], "Раскрой", errors, "cutting_cost")

@@ -236,7 +236,7 @@ def test_describe_added_removed_order_rates_params():
     assert describe_changes(old, snap(sop(2, "Б", seq=1), sop(1, "А", seq=2))) == ["Изменён порядок операций"]
     assert describe_changes(old, snap(sop(1, "А"), sop(3, "В", seq=2))) == ["Добавлена операция «В»", "Удалена операция «Б»"]
     assert describe_changes(old, snap(sop(1, "А", rate="3.00"), sop(2, "Б", rate="4.00"))) == ["Расценки пересчитаны у операций: 2"]
-    assert describe_changes(old, snap(sop(1, "А"), sop(2, "Б", seq=2), customer_price="400.00", qty=20)) == ["Изменены параметры расчёта: цена, количество"]
+    assert describe_changes(old, snap(sop(1, "А"), sop(2, "Б", seq=2), customer_price="400.00", qty=20)) == ["Изменены параметры изделия: цена, количество"]
 
 
 def test_describe_does_not_confuse_reorder_with_add_remove():

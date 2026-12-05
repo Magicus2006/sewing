@@ -1,4 +1,5 @@
 {% extends "app_base.html" %}
+{% load static %}
 {% block title %}{{ item.name }}{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
@@ -8,13 +9,42 @@
 
 <dl class="params">
   <div><dt>Выполнено</dt><dd><strong>{{ percent }}%</strong><span class="bar" aria-hidden="true"><i style="width: {{ percent }}%"></i></span></dd></div>
-  <div><dt>Количество</dt><dd>{{ item.qty }} шт.</dd></div>
-  {% if show_prices %}
-  <div><dt>Цена за изделие</dt><dd>{{ item.customer_price|floatformat:"2g" }} ₽</dd></div>
-  <div><dt>Сумма</dt><dd><strong>{{ total|floatformat:"2g" }} ₽</strong></dd></div>
-  <div><dt>Расчёт для цеха</dt><dd>налог {{ item.tax_pct }}%, раскрой {{ item.cutting_cost }} ₽, цех {{ item.shop_pct }}%</dd></div>
-  {% endif %}
+  {% if not can_edit %}<div><dt>Количество</dt><dd>{{ item.qty }} шт.</dd></div>{% endif %}
+  {% if show_prices %}<div><dt>Расчёт для цеха</dt><dd>налог {{ item.tax_pct }}%, раскрой {{ item.cutting_cost }} ₽, цех {{ item.shop_pct }}%</dd></div>{% endif %}
+  <div><dt>Сумма расценок всех операций</dt><dd><strong>{{ rates_total|floatformat:"2g" }} ₽</strong></dd></div>
 </dl>
+
+{% if form_errors %}
+<div role="alert" class="error"><ul>{% for msg in form_errors.values %}<li>{{ msg }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% if can_edit %}
+<form method="post" class="item-params" id="params-form" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="edited" id="edited" value="{{ form_values.edited }}">
+  <h2>{% if show_prices %}Цена и количество{% else %}Количество{% endif %}</h2>
+  <div class="money-grid">
+    {% if show_prices %}
+    <div class="field {% if form_errors.customer_price %}has-error{% endif %}">
+      <label for="f-price">Цена за изделие, ₽</label>
+      <input id="f-price" class="big-input num-in" name="customer_price" value="{{ form_values.customer_price }}" inputmode="decimal" autocomplete="off">
+    </div>
+    {% endif %}
+    <div class="field {% if form_errors.qty %}has-error{% endif %}">
+      <label for="f-qty">Количество, шт.</label>
+      <input id="f-qty" class="big-input num-in" name="qty" value="{{ form_values.qty }}" inputmode="numeric" autocomplete="off">
+    </div>
+    {% if show_prices %}
+    <div class="field {% if form_errors.total %}has-error{% endif %}">
+      <label for="f-total">Сумма, ₽</label>
+      <input id="f-total" class="big-input num-in" name="total" value="{{ form_values.total }}" inputmode="decimal" autocomplete="off">
+    </div>
+    {% endif %}
+  </div>
+  {% if show_prices %}<p class="muted">Цена или количество меняются, и сумма пересчитывается. Сумма меняется, и пересчитывается цена. При смене цены расценки операций пересчитываются.</p>{% endif %}
+  {% if has_work %}<p class="notice" role="note">По изделию уже внесена выработка: она останется по прежним расценкам, новая пойдёт по пересчитанным.</p>{% endif %}
+  <p><button class="btn" type="submit">Сохранить</button></p>
+</form>
+{% endif %}
 
 <h2>Тех. карта</h2>
 <p class="actions-row">
@@ -39,6 +69,10 @@
     <tr><td colspan="6" class="muted">В техкарте изделия нет операций.</td></tr>
   {% endfor %}
   </tbody>
+  {% if progress %}
+  <tfoot><tr><td></td><td><strong>Сумма расценок</strong></td><td class="num nowrap"><strong>{{ rates_total|floatformat:"2g" }} ₽</strong></td><td></td><td></td><td></td></tr></tfoot>
+  {% endif %}
 </table>
 </div>
+{% if can_edit %}<script src="{% static 'js/money_fields.js' %}"></script>{% endif %}
 {% endblock %}

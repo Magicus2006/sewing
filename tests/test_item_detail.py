@@ -154,10 +154,3 @@ def test_item_page_without_operations(client, users, org):
     client.force_login(users["admin"])
     html = client.get(reverse("item_detail", args=[order.pk, it.pk])).content.decode()
     assert "нет операций" in html and "0%" in html
-
-
-def test_quantity_still_saved_from_items_tab(client, users, org, item):
-    client.force_login(users["chief"])
-    client.post(reverse("order_detail", args=[item.order.pk]), {"tab": "items", f"qty_{item.pk}": "25"})
-    item.refresh_from_db()
-    assert item.qty == 25
