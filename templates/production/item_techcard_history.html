@@ -1,0 +1,37 @@
+{% extends "app_base.html" %}
+{% block title %}История техкарты{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="{% url 'item_detail' order.pk item.pk %}">← {% if item.number %}{{ item.number }} · {% endif %}{{ item.name }}</a></p>
+<h1>История техкарты</h1>
+<p class="muted">Версии не меняются и не удаляются. Вернуться можно к любой из них: возврат запишется как новая версия.</p>
+
+{% for row in rows %}
+<section class="revision" id="v{{ row.rev.number }}">
+  <h2>Версия {{ row.rev.number }}{% if forloop.first %} <span class="tab-count">текущая</span>{% endif %}</h2>
+  <p class="muted">{{ row.rev.created_at|date:"d.m.Y H:i" }} · {% if row.rev.created_by %}{{ row.rev.created_by.full_name|default:row.rev.created_by.phone }}{% else %}неизвестно{% endif %}{% if row.rev.note %} · «{{ row.rev.note }}»{% endif %}</p>
+  <ul class="changes">{% for line in row.changes %}<li>{{ line }}</li>{% endfor %}</ul>
+  <details>
+    <summary>Состав версии ({{ row.ops|length }})</summary>
+    <div class="scroll">
+    <table class="t">
+      <thead><tr><th>№</th><th>Операция</th><th>Расчёт</th><th class="num">Расценка</th></tr></thead>
+      <tbody>
+      {% for o in row.ops %}
+        <tr><td>{{ o.seq }}</td><td>{{ o.name }}</td><td>{% if o.mode == "fixed" %}фикс. {{ o.fixed_rate }} ₽{% else %}по времени{% endif %}</td><td class="num">{{ o.rate }} ₽</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+  {% if can_restore and not forloop.first %}
+  <form method="post" action="{% url 'item_techcard_restore' order.pk item.pk row.rev.pk %}" onsubmit="return confirm('Вернуть техкарту к версии {{ row.rev.number }}?');">
+    {% csrf_token %}
+    <button class="btn secondary" type="submit">Вернуть эту версию</button>
+  </form>
+  {% endif %}
+</section>
+{% empty %}
+<p class="muted">История пока не велась: первая версия появится при первой правке техкарты.</p>
+{% endfor %}
+{% endblock %}

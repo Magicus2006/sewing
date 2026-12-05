@@ -4,7 +4,8 @@ from django.utils.html import format_html
 
 from .calc import CalcError
 from .forms import ReorderableFormSet, operation_form
-from .models import Client, ItemOperation, Order, OrderItem, ProductTemplate, TemplateOperation
+from .history import ensure_baseline, record_revision
+from .models import Client, ItemOperation, Order, OrderItem, ProductTemplate, TechCardRevision, TemplateOperation
 from .services import copy_template_operations, recalculate_item, template_totals
 from .utils import format_hms
 
@@ -96,6 +97,11 @@ class OrderItemAdmin(admin.ModelAdmin):
                 skipped += 1
         messages.success(request, f"Заполнено изделий: {filled}. Пропущено (операции уже есть или не выбрана техкарта): {skipped}.")
 
+    def save_model(self, request, obj, form, change):
+        if change:
+            ensure_baseline(obj, request.user)   # состояние до правки в админке попадает в историю
+        super().save_model(request, obj, form, change)
+
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         item = form.instance
@@ -104,6 +110,7 @@ class OrderItemAdmin(admin.ModelAdmin):
             recalculate_item(form.instance)
         except CalcError as exc:
             messages.error(request, f"Расценки не пересчитаны: {exc}")
+        record_revision(item, request.user, "Правка в админке")
 
 
 class OrderItemInline(admin.TabularInline):
@@ -123,3 +130,22 @@ class OrderAdmin(admin.ModelAdmin):
         # изделия, добавленные в заказ вместе с техкартой, получают операции при сохранении заказа
         for item in form.instance.items.select_related("template"):
             fill_item_operations(request, item)
+
+
+@admin.register(TechCardRevision)
+class TechCardRevisionAdmin(admin.ModelAdmin):
+    """История техкарт только для чтения: версии не правятся и не удаляются."""
+
+    list_display = ("item", "number", "created_at", "created_by", "note")
+    list_filter = ("created_at",)
+    search_fields = ("item__name", "item__number", "note")
+    readonly_fields = ("item", "number", "created_at", "created_by", "note", "snapshot")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

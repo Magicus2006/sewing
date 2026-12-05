@@ -1,0 +1,39 @@
+{# Редактор операций техкарты: общий для окна «Новое изделие» и страницы правки техкарты изделия. Нужны: ops, errors, template_options, item_options. #}
+{% if errors.operations %}<p class="field-error" role="alert">{{ errors.operations }}</p>{% endif %}
+    <div class="copy-box">
+      <label for="src">Взять операции из</label>
+      <select id="src">
+        <option value="">Выберите техкарту или изделие…</option>
+        {% if template_options %}<optgroup label="Техкарты">{% for o in template_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
+        {% if item_options %}<optgroup label="Изделия из заказов">{% for o in item_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
+      </select>
+      <div class="copy-actions">
+        <button type="button" class="btn secondary" id="copy-replace">Заменить операции</button>
+        <button type="button" class="btn secondary" id="copy-append">Добавить в конец</button>
+      </div>
+      <p class="muted" id="copy-status" role="status"></p>
+    </div>
+
+    <div class="scroll">
+    <table class="t ops-table">
+      <thead><tr><th></th><th>№</th><th>Операция</th><th>Время замера, м:сс</th><th>Штук в замере</th><th>Расчёт</th><th>Фикс. сумма, ₽</th><th></th></tr></thead>
+      <tbody id="ops-body"></tbody>
+    </table>
+    </div>
+    <p><button type="button" class="btn secondary" id="add-op">+ Добавить операцию</button></p>
+    <p class="muted" id="ops-summary"></p>
+    <p class="muted">Строки можно менять местами: потяните за значок ⠿. Время замера: например 4:30 для 4 минут 30 секунд или 270 для секунд. Расценки операций посчитаются при добавлении изделия.</p>
+
+<template id="op-row">
+  <tr class="op-row">
+    <td><span class="op-handle" title="Перетащите, чтобы поменять порядок" aria-label="Перетащить операцию">⠿</span></td>
+    <td class="op-seq num"></td>
+    <td><input class="op-name" type="text" maxlength="200" aria-label="Название операции" autocomplete="off"></td>
+    <td><input class="op-time" type="text" inputmode="numeric" aria-label="Время замера" placeholder="м:сс" autocomplete="off"></td>
+    <td><input class="op-qty" type="text" inputmode="numeric" aria-label="Штук в замере" value="1" autocomplete="off"></td>
+    <td><select class="op-mode" aria-label="Вид расчёта"><option value="time">По времени</option><option value="fixed">Фикс. сумма</option></select></td>
+    <td><input class="op-fixed" type="text" inputmode="decimal" aria-label="Фиксированная сумма" disabled autocomplete="off"></td>
+    <td><button type="button" class="op-del" aria-label="Удалить операцию">×</button></td>
+  </tr>
+</template>
+{{ ops|json_script:"initial-ops" }}

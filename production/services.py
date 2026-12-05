@@ -88,7 +88,7 @@ def template_totals(template):
 
 
 @transaction.atomic
-def create_item(order, *, name, number, qty, customer_price, tax_pct, cutting_cost, shop_pct, operations, template=None):
+def create_item(order, *, name, number, qty, customer_price, tax_pct, cutting_cost, shop_pct, operations, template=None, user=None):
     """Создаёт изделие заказа с собственной техкартой и считает расценки.
 
     operations: список словарей name, sample_time_sec, sample_qty, mode, fixed_rate в нужном порядке; номера 1..n ставятся здесь.
@@ -108,6 +108,9 @@ def create_item(order, *, name, number, qty, customer_price, tax_pct, cutting_co
         for seq, op in enumerate(operations, start=1)
     )
     recalculate_item(item)
+    from .history import record_revision
+
+    record_revision(item, user, "Создано вместе с изделием")
     client = order.client
     parts = split_number(item.number)
     if not client.prefix and parts and not prefix_taken(parts[0], exclude_client_id=client.pk):

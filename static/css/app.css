@@ -202,3 +202,12 @@ input.qty { font-size: 2rem; text-align: center; min-height: 4rem; }
 .items-table tr.item-row { cursor: pointer; }
 .items-table tr.item-row:hover td { background: #F3F7F6; }
 .pct-cell { display: inline-block; min-width: 2.75rem; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* история и правка техкарты */
+.actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+.notice { padding: .75rem 1rem; margin: 0 0 1rem; background: #FFF6E0; border: 1px solid #E2C675; border-radius: .5rem; }
+.revision { padding: 1rem 0; border-top: 1px solid var(--seam); }
+.revision h2 { margin: 0 0 .25rem; }
+.changes { margin: .5rem 0; padding-left: 1.25rem; }
+.revision details { margin: .5rem 0 1rem; }
+.revision summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; }

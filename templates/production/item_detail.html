@@ -17,7 +17,11 @@
 </dl>
 
 <h2>Тех. карта</h2>
-<p><a href="{% url 'item_ratesheet' order.pk item.pk %}">Таблица расценок: печать, Excel</a></p>
+<p class="actions-row">
+  {% if user.is_admin_role %}<a class="btn" href="{% url 'item_techcard_edit' order.pk item.pk %}">Редактировать техкарту</a>{% endif %}
+  <a href="{% url 'item_techcard_history' order.pk item.pk %}">История изменений ({{ revisions_count }})</a>
+  <a href="{% url 'item_ratesheet' order.pk item.pk %}">Таблица расценок: печать, Excel</a>
+</p>
 <div class="scroll">
 <table class="t">
   <thead><tr><th>№</th><th>Операция</th><th class="num">Расценка</th><th class="num">Сделано</th><th class="num">На проверке</th><th class="num">Осталось</th></tr></thead>

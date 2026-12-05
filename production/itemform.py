@@ -70,7 +70,9 @@ def parse_operations(raw, errors):
         elif time == 0:
             errors["operations"] = f"Операция {n} «{name}»: укажите время замера или выберите фиксированную сумму."
             return []
-        ops.append({"name": name, "sample_time_sec": time, "sample_qty": qty, "mode": mode, "fixed_rate": fixed})
+        op_id = row.get("id")
+        ops.append({"id": int(op_id) if str(op_id or "").isdigit() else None, "name": name, "sample_time_sec": time,
+                    "sample_qty": qty, "mode": mode, "fixed_rate": fixed})
     if not ops and "operations" not in errors:
         errors["operations"] = "Добавьте хотя бы одну операцию в техкарту изделия."
     return ops

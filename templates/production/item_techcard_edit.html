@@ -1,0 +1,31 @@
+{% extends "app_base.html" %}
+{% load static %}
+{% block title %}Правка техкарты{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="{% url 'item_detail' order.pk item.pk %}">← {% if item.number %}{{ item.number }} · {% endif %}{{ item.name }}</a></p>
+<h1>Правка техкарты</h1>
+<p class="muted">Каждое сохранение с изменениями записывается в <a href="{% url 'item_techcard_history' order.pk item.pk %}">историю</a>: кто, когда и что изменил.</p>
+
+{% if entries_count %}
+<div class="notice" role="note">
+  По изделию уже внесена выработка (записей: {{ entries_count }}). Она останется по прежним расценкам, а новая пойдёт по пересчитанным.
+  Операцию с выработкой нельзя удалить, но можно переименовать, изменить замер и переставить.
+</div>
+{% endif %}
+
+<form method="post" id="techcard-form" data-ops-url="{{ ops_url }}" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="operations" id="operations-json" value="">
+  {% include "production/_ops_editor.html" %}
+  <div class="field">
+    <label for="note">Что изменили (необязательно)</label>
+    <input id="note" name="note" value="{{ note }}" maxlength="300" placeholder="например: уточнили время на обметку">
+  </div>
+  <div class="actions sticky-actions">
+    <button class="btn" type="submit">Сохранить техкарту</button>
+    <a href="{% url 'item_detail' order.pk item.pk %}">Отмена</a>
+  </div>
+</form>
+<script src="{% static 'js/ops_editor.js' %}"></script>
+{% endblock %}

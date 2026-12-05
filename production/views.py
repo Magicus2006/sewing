@@ -12,12 +12,14 @@ from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
+from journal.models import WorkEntry
 from journal.services import item_percent, item_progress
 from journal.views import role_required, staff_required
 
 from . import importer, itemform, ratesheet
+from .history import EditError, apply_operations, history_rows, rows_from_snapshot
 from .calc import SHOP_PCTS, CalcError, estimate
-from .models import Order, OrderItem, OrderStatus, ProductTemplate
+from .models import Order, OrderItem, OrderStatus, ProductTemplate, TechCardRevision
 from .numbering import next_number, suggest_prefix
 from .scope import visible_orders
 from .services import create_item, template_totals
@@ -111,6 +113,7 @@ def item_detail(request, order_pk, item_pk):
     return render(request, "production/item_detail.html", {
         "order": order, "item": item, "progress": progress, "percent": item_percent(item, progress),
         "show_prices": show_prices, "total": item.customer_price * item.qty if show_prices else None,
+        "revisions_count": item.revisions.count(),
     })
 
 
@@ -150,9 +153,9 @@ def _source_options():
     return templates, items
 
 
-def _ops_payload(ops):
+def _ops_payload(ops, with_ids=False):
     return [
-        {"name": o.name, "sample_time_sec": o.sample_time_sec, "sample_qty": o.sample_qty, "mode": o.mode,
+        {**({"id": o.pk} if with_ids else {}), "name": o.name, "sample_time_sec": o.sample_time_sec, "sample_qty": o.sample_qty, "mode": o.mode,
          "fixed_rate": str(o.fixed_rate).replace(".", ",") if o.fixed_rate is not None else ""}
         for o in ops
     ]
@@ -168,7 +171,7 @@ def item_add(request, order_pk):
         cleaned, errors, values = itemform.parse(request.POST, client)
         if cleaned:
             try:
-                item = create_item(order, **cleaned)
+                item = create_item(order, user=request.user, **cleaned)
             except CalcError as exc:
                 # ошибка по операции показывается на вкладке техкарты, остальное (цена, налог, процент) на основной
                 errors["operations" if str(exc).startswith("Операция") else "customer_price"] = str(exc)
@@ -192,6 +195,76 @@ def item_add(request, order_pk):
         "template_options": templates, "item_options": items, "suggested_prefix": client.prefix or suggest_prefix(client),
         "ops_url": reverse("item_ops_source"),
     })
+
+
+@admin_required
+@require_http_methods(["GET", "POST"])
+def item_techcard_edit(request, order_pk, item_pk):
+    """Правка техкарты изделия. Каждое сохранение с изменениями создаёт новую версию в истории."""
+    order = get_object_or_404(Order.objects.select_related("client"), pk=order_pk)
+    item = get_object_or_404(OrderItem, pk=item_pk, order=order)
+    errors = {}
+    if request.method == "POST":
+        raw = request.POST.get("operations", "")
+        ops = itemform.parse_operations(raw, errors)
+        note = request.POST.get("note", "").strip()
+        if not errors:
+            try:
+                revision = apply_operations(item, ops, request.user, note)
+            except (EditError, CalcError) as exc:
+                errors["operations"] = str(exc)
+            else:
+                if revision:
+                    messages.success(request, f"Техкарта сохранена, версия {revision.number}.")
+                else:
+                    messages.info(request, "Изменений нет, новая версия не создана.")
+                return redirect("item_detail", order_pk=order.pk, item_pk=item.pk)
+        try:
+            current = json.loads(raw or "[]")
+        except ValueError:
+            current = []
+    else:
+        note = ""
+        current = _ops_payload(item.operations.order_by("seq"), with_ids=True)
+    templates, items = _source_options()
+    return render(request, "production/item_techcard_edit.html", {
+        "order": order, "item": item, "ops": current, "errors": errors, "note": note,
+        "template_options": templates, "item_options": [o for o in items if o["value"] != f"item:{item.pk}"],
+        "ops_url": reverse("item_ops_source"),
+        "entries_count": WorkEntry.objects.filter(item_operation__item=item).count(),
+    })
+
+
+@staff_required
+def item_techcard_history(request, order_pk, item_pk):
+    """История версий техкарты изделия: кто, когда и что изменил."""
+    order = get_object_or_404(visible_orders(request.user).select_related("client"), pk=order_pk)
+    item = get_object_or_404(OrderItem, pk=item_pk, order=order)
+    rows = history_rows(item)
+    return render(request, "production/item_techcard_history.html", {
+        "order": order, "item": item, "rows": rows, "can_restore": request.user.role == "admin",
+        "latest_number": rows[0]["rev"].number if rows else None,
+    })
+
+
+@admin_required
+@require_http_methods(["POST"])
+def item_techcard_restore(request, order_pk, item_pk, rev_pk):
+    """Возврат к старой версии: операции приводятся к её составу, результат записывается как новая версия."""
+    order = get_object_or_404(Order, pk=order_pk)
+    item = get_object_or_404(OrderItem, pk=item_pk, order=order)
+    rev = get_object_or_404(TechCardRevision, pk=rev_pk, item=item)
+    back = redirect("item_techcard_history", order_pk=order.pk, item_pk=item.pk)
+    try:
+        new = apply_operations(item, rows_from_snapshot(rev.snapshot), request.user, f"Возврат к версии {rev.number}")
+    except (EditError, CalcError) as exc:
+        messages.error(request, str(exc))
+        return back
+    if new:
+        messages.success(request, f"Техкарта возвращена к версии {rev.number}, записана версия {new.number}.")
+    else:
+        messages.info(request, f"Техкарта уже совпадает с версией {rev.number}.")
+    return back
 
 
 @admin_required

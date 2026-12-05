@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
@@ -151,3 +152,25 @@ class ItemOperation(models.Model):
 
     def __str__(self):
         return f"{self.seq}. {self.name}"
+
+
+class TechCardRevision(models.Model):
+    """Версия техкарты изделия: полный снимок операций и расценок на момент правки. Версии не изменяются и не удаляются."""
+
+    item = models.ForeignKey(OrderItem, on_delete=models.CASCADE, related_name="revisions")
+    number = models.PositiveIntegerField("Версия")
+    created_at = models.DateTimeField("Когда", auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="Кто"
+    )
+    note = models.CharField("Что изменили", max_length=300, blank=True)
+    snapshot = models.JSONField("Снимок техкарты")
+
+    class Meta:
+        verbose_name = "Версия техкарты изделия"
+        verbose_name_plural = "История техкарт изделий"
+        ordering = ["item", "-number"]
+        constraints = [models.UniqueConstraint(fields=["item", "number"], name="uniq_item_revision_number")]
+
+    def __str__(self):
+        return f"{self.item} v{self.number}"
