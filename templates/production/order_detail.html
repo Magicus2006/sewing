@@ -2,70 +2,174 @@
 {% block title %}{{ order.title }}{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
-<p><a href="{% url 'order_list' %}">← Заказы</a></p>
-<h1>{{ order.title }}</h1>
-<p class="muted">{{ order.client.name }} · {{ order.get_status_display }}</p>
+
+<nav class="breadcrumb" aria-label="Навигация">
+  <a href="{% url 'order_list' %}">Заказы</a>
+  <span class="bc-sep">/</span>
+  <span>{{ order.title|truncatechars:40 }}</span>
+</nav>
+
+<header class="order-header">
+  <div class="order-header-main">
+    <h1>{{ order.title }}</h1>
+    <span class="status-pill status-{{ order.status }} status-pill-lg">{{ order.get_status_display }}</span>
+  </div>
+  <div class="order-header-meta">
+    <span>{{ order.client.name }}{% if order.client.phone %} · {{ order.client.phone }}{% endif %}</span>
+    {% if user.is_admin_role %}<span>· {{ order.workshop.name }}</span>{% endif %}
+    <span>· {{ order.created_at|date:"d.m.Y" }}</span>
+    {% if order.due_date %}<span class="due">· срок {{ order.due_date|date:"d.m.Y" }}</span>{% endif %}
+  </div>
+  {% if show_prices and total is not None %}
+  <div class="order-header-sum">{{ total|floatformat:"2g" }} ₽</div>
+  {% endif %}
+</header>
 
 <nav class="tabs" aria-label="Разделы заказа">
-  <a href="?tab=params" {% if tab == "params" %}class="active" aria-current="page"{% endif %}>Основные параметры</a>
-  <a href="?tab=items" {% if tab == "items" %}class="active" aria-current="page"{% endif %}>Изделия <span class="tab-count">{{ items_count }}</span></a>
+  <a href="?tab=params" {% if tab == "params" %}class="active" aria-current="page"{% endif %}>
+    Параметры
+  </a>
+  <a href="?tab=items" {% if tab == "items" %}class="active" aria-current="page"{% endif %}>
+    Изделия <span class="tab-count">{{ items_count }}</span>
+  </a>
 </nav>
 
 {% if tab == "params" %}
-<form method="post" class="order-params">
+{# ---------- Параметры ---------- #}
+<form method="post" class="order-params card-block">
   {% csrf_token %}
   <input type="hidden" name="tab" value="params">
-  <dl class="params">
+
+  <dl class="params params-clean">
     <div><dt>Название</dt><dd>{{ order.title }}</dd></div>
     <div><dt>Заказчик</dt><dd>{{ order.client.name }}{% if order.client.phone %} · {{ order.client.phone }}{% endif %}</dd></div>
     {% if user.is_admin_role %}<div><dt>Цех</dt><dd>{{ order.workshop.name }}</dd></div>{% endif %}
     <div><dt>Дата заказа</dt><dd>{{ order.created_at|date:"d.m.Y" }}</dd></div>
     {% if show_prices %}<div><dt>Сумма заказа</dt><dd><strong>{{ total|floatformat:"2g" }} ₽</strong></dd></div>{% endif %}
   </dl>
-  <div class="filters">
-    <div><label for="status">Статус</label>
+
+  <div class="form-grid">
+    <div>
+      <label for="status">Статус</label>
       <select id="status" name="status" {% if not can_edit %}disabled{% endif %}>
-        {% for v, l in statuses %}<option value="{{ v }}" {% if order.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
-      </select></div>
-    <div><label for="due">Срок сдачи</label>
-      <input id="due" type="date" name="due_date" value="{{ order.due_date|date:'Y-m-d' }}" {% if not can_edit %}disabled{% endif %}></div>
+        {% for v, l in statuses %}
+          <option value="{{ v }}" {% if order.status == v %}selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="due">Срок сдачи</label>
+      <input id="due" type="date" name="due_date" value="{{ order.due_date|date:'Y-m-d' }}" {% if not can_edit %}disabled{% endif %}>
+    </div>
   </div>
-  <div>
+
+  <div class="field">
     <label for="comment">Комментарий</label>
-    {% if can_edit %}<textarea id="comment" name="comment" rows="4">{{ order.comment }}</textarea>
-    {% else %}<p>{{ order.comment|default:"—"|linebreaksbr }}</p>{% endif %}
+    {% if can_edit %}
+      <textarea id="comment" name="comment" rows="4" placeholder="Примечания к заказу…">{{ order.comment }}</textarea>
+    {% else %}
+      <p class="comment-readonly">{{ order.comment|default:"—"|linebreaksbr }}</p>
+    {% endif %}
   </div>
-  {% if can_edit %}<div class="actions"><button class="btn" type="submit">Сохранить</button></div>{% endif %}
+
+  {% if can_edit %}
+  <div class="actions">
+    <button class="btn" type="submit">Сохранить</button>
+  </div>
+  {% endif %}
 </form>
 
 {% else %}
-{% if user.is_admin_role %}<p><a class="btn" href="{% url 'item_add' order.pk %}">+ Добавить изделие</a></p>{% endif %}
-<div class="scroll">
-<table class="t items-table">
-  <thead><tr><th>Название изделия</th><th class="num">Процент выполнения</th>{% if show_prices %}<th class="num">Цена</th>{% endif %}<th class="num">Кол-во</th>{% if show_prices %}<th class="num">Сумма</th>{% endif %}</tr></thead>
-  <tbody>
-    {% for row in items %}
-    <tr class="item-row" data-href="{% url 'item_detail' order.pk row.item.pk %}">
-      <td>{% if row.item.number %}<span class="muted">{{ row.item.number }}</span> {% endif %}<a href="{% url 'item_detail' order.pk row.item.pk %}">{{ row.item.name }}</a></td>
-      <td class="num nowrap"><span class="pct-cell">{{ row.percent }}%</span><span class="bar" aria-hidden="true"><i style="width: {{ row.percent }}%"></i></span></td>
-      {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
-      <td class="num">{{ row.item.qty }}</td>
-      {% if show_prices %}<td class="num nowrap">{{ row.sum|floatformat:"2g" }} ₽</td>{% endif %}
-    </tr>
-    {% empty %}
-    <tr><td colspan="{% if show_prices %}5{% else %}3{% endif %}" class="muted">В заказе нет изделий.</td></tr>
-    {% endfor %}
-  </tbody>
-  {% if items %}
-  <tfoot><tr><td><strong>Итого</strong></td><td></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}</tr></tfoot>
-  {% endif %}
-</table>
+{# ---------- Изделия ---------- #}
+
+{% if user.is_admin_role %}
+<div class="page-actions">
+  <a class="btn" href="{% url 'item_add' order.pk %}">+ Добавить изделие</a>
 </div>
-<p class="muted">Нажмите на изделие, чтобы открыть его техкарту, изменить цену и количество.</p>
+{% endif %}
+
+{% if items %}
+{# Мобильные карточки изделий #}
+<div class="item-cards">
+  {% for row in items %}
+  <a class="item-card" href="{% url 'item_detail' order.pk row.item.pk %}">
+    <div class="item-card-top">
+      <div class="item-card-name">
+        {% if row.item.number %}<span class="item-number">{{ row.item.number }}</span>{% endif %}
+        {{ row.item.name }}
+      </div>
+      <div class="item-card-pct">{{ row.percent }}%</div>
+    </div>
+    <div class="progress-bar" aria-hidden="true">
+      <i style="width: {{ row.percent }}%"></i>
+    </div>
+    <div class="item-card-meta">
+      <span>{{ row.item.qty }} шт.</span>
+      {% if show_prices %}
+        <span>{{ row.item.customer_price|floatformat:"2g" }} ₽/шт</span>
+        <span class="item-card-sum">{{ row.sum|floatformat:"2g" }} ₽</span>
+      {% endif %}
+    </div>
+  </a>
+  {% endfor %}
+</div>
+
+{# Десктопная таблица #}
+<div class="item-table-wrap scroll">
+  <table class="t items-table">
+    <thead>
+      <tr>
+        <th>Изделие</th>
+        <th class="num">Прогресс</th>
+        {% if show_prices %}<th class="num">Цена</th>{% endif %}
+        <th class="num">Кол-во</th>
+        {% if show_prices %}<th class="num">Сумма</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in items %}
+      <tr class="item-row" data-href="{% url 'item_detail' order.pk row.item.pk %}">
+        <td>
+          {% if row.item.number %}<span class="muted">{{ row.item.number }}</span> {% endif %}
+          <a href="{% url 'item_detail' order.pk row.item.pk %}"><strong>{{ row.item.name }}</strong></a>
+        </td>
+        <td class="num nowrap">
+          <span class="pct-cell">{{ row.percent }}%</span>
+          <span class="bar" aria-hidden="true"><i style="width: {{ row.percent }}%"></i></span>
+        </td>
+        {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
+        <td class="num">{{ row.item.qty }}</td>
+        {% if show_prices %}<td class="num nowrap">{{ row.sum|floatformat:"2g" }} ₽</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td><strong>Итого</strong></td>
+        <td></td>
+        {% if show_prices %}<td></td>{% endif %}
+        <td class="num"><strong>{{ qty_total }}</strong></td>
+        {% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}
+      </tr>
+    </tfoot>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  <p>В заказе пока нет изделий.</p>
+  {% if user.is_admin_role %}
+  <p><a class="btn small" href="{% url 'item_add' order.pk %}">+ Добавить первое изделие</a></p>
+  {% endif %}
+</div>
+{% endif %}
+
+<p class="muted page-note">Нажмите на изделие, чтобы открыть техкарту, изменить цену и количество, посмотреть прогресс по операциям.</p>
+
 <script>
-  // строка изделия целиком открывает изделие (ссылка в названии остаётся для клавиатуры)
   document.querySelectorAll('tr.item-row').forEach(function (tr) {
-    tr.addEventListener('click', function (e) { if (!e.target.closest('a')) location.href = tr.dataset.href; });
+    tr.addEventListener('click', function (e) {
+      if (!e.target.closest('a')) location.href = tr.dataset.href;
+    });
   });
 </script>
 {% endif %}

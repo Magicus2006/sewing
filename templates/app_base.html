@@ -1,29 +1,193 @@
 {% extends "base.html" %}
+{% block body_class %}app-layout{% endblock %}
 {% block body %}
-<header class="topbar">
-  <strong>{{ user.full_name }}</strong>
-  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Выйти</button></form>
-</header>
-<nav class="nav" aria-label="Разделы">
-  {% url 'home' as u_home %}{% url 'my_work' as u_my %}{% url 'journal_list' as u_j %}{% url 'pending_list' as u_p %}{% url 'order_list' as u_o %}{% url 'my_money' as u_m %}{% url 'payroll_statement' as u_s %}{% url 'payroll_payouts' as u_pp %}
-  <a href="{{ u_home }}" {% if request.path == u_home %}aria-current="page"{% endif %}>Главная</a>
-  {% if user.is_seamstress %}
-    <a href="{{ u_my }}" {% if '/my/' in request.path %}aria-current="page"{% endif %}>Моя выработка</a>
-    <a href="{{ u_j }}" {% if request.path == u_j %}aria-current="page"{% endif %}>Мои записи</a>
-    <a href="{{ u_m }}" {% if request.path == u_m %}aria-current="page"{% endif %}>Мои деньги</a>
-  {% else %}
-    <a href="{{ u_j }}" {% if request.path == u_j or '/journal/add' in request.path %}aria-current="page"{% endif %}>Журнал</a>
-    <a href="{{ u_p }}" {% if request.path == u_p %}aria-current="page"{% endif %}>На подтверждение{% if nav_pending %}<span class="badge">{{ nav_pending }}</span>{% endif %}</a>
-    <a href="{{ u_o }}" {% if '/orders/' in request.path %}aria-current="page"{% endif %}>Заказы</a>
-    {% if user.is_admin_role %}<a href="{% url 'reports_index' as u_r %}{{ u_r }}" {% if '/reports/' in request.path %}aria-current="page"{% endif %}>Отчёты</a>{% endif %}
-    {% if user.is_admin_role or user.is_chief %}
-    <a href="{{ u_s }}" {% if request.path == u_s or '/payroll/pay' in request.path %}aria-current="page"{% endif %}>Ведомость</a>
-    <a href="{{ u_pp }}" {% if '/payroll/payouts' in request.path %}aria-current="page"{% endif %}>Выплаты</a>
+{% url 'home' as u_home %}
+{% url 'my_work' as u_my %}
+{% url 'journal_list' as u_j %}
+{% url 'pending_list' as u_p %}
+{% url 'order_list' as u_o %}
+{% url 'my_money' as u_m %}
+{% url 'payroll_statement' as u_s %}
+{% url 'payroll_payouts' as u_pp %}
+{% url 'journal_add' as u_add %}
+
+<div class="app-shell">
+  <!-- Верхняя панель -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Меню" aria-expanded="false" aria-controls="side-nav">
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+      </button>
+      <strong class="topbar-name">{{ user.full_name }}</strong>
+    </div>
+    <form method="post" action="{% url 'logout' %}" class="topbar-logout">{% csrf_token %}
+      <button class="link-btn" type="submit">Выйти</button>
+    </form>
+  </header>
+
+  <!-- Боковое меню (десктоп + мобильное выезжающее) -->
+  <aside class="side-nav" id="side-nav" aria-label="Разделы">
+    <div class="side-nav-inner">
+      <div class="side-nav-user">
+        <div class="side-nav-avatar">{{ user.full_name|make_list|first }}</div>
+        <div>
+          <div class="side-nav-fullname">{{ user.full_name }}</div>
+          <div class="side-nav-role">{{ user.get_role_display }}</div>
+        </div>
+      </div>
+
+      <nav class="side-nav-links">
+        <a href="{{ u_home }}" class="side-link {% if request.path == u_home %}is-active{% endif %}">
+          <span class="side-icon">⌂</span> Главная
+        </a>
+
+        {% if user.is_seamstress %}
+          <a href="{{ u_my }}" class="side-link {% if '/my/' in request.path and '/money' not in request.path %}is-active{% endif %}">
+            <span class="side-icon">✎</span> Моя выработка
+          </a>
+          <a href="{{ u_j }}" class="side-link {% if request.path == u_j %}is-active{% endif %}">
+            <span class="side-icon">☰</span> Мои записи
+          </a>
+          <a href="{{ u_m }}" class="side-link {% if request.path == u_m %}is-active{% endif %}">
+            <span class="side-icon">₽</span> Мои деньги
+          </a>
+        {% else %}
+          <a href="{{ u_p }}" class="side-link {% if request.path == u_p %}is-active{% endif %}">
+            <span class="side-icon">✓</span> На подтверждение
+            {% if nav_pending %}<span class="badge">{{ nav_pending }}</span>{% endif %}
+          </a>
+          <a href="{{ u_add }}" class="side-link {% if '/journal/add' in request.path %}is-active{% endif %}">
+            <span class="side-icon">＋</span> Добавить выработку
+          </a>
+          <a href="{{ u_j }}" class="side-link {% if request.path == u_j %}is-active{% endif %}">
+            <span class="side-icon">☰</span> Журнал
+          </a>
+          <a href="{{ u_o }}" class="side-link {% if '/orders/' in request.path %}is-active{% endif %}">
+            <span class="side-icon">▦</span> Заказы
+          </a>
+
+          {% if user.is_admin_role or user.is_chief %}
+            <div class="side-section">Зарплата</div>
+            <a href="{{ u_s }}" class="side-link {% if request.path == u_s or '/payroll/pay' in request.path %}is-active{% endif %}">
+              <span class="side-icon">≡</span> Ведомость
+            </a>
+            <a href="{{ u_pp }}" class="side-link {% if '/payroll/payouts' in request.path %}is-active{% endif %}">
+              <span class="side-icon">₽</span> Выплаты
+            </a>
+          {% endif %}
+
+          {% if user.is_admin_role %}
+            <div class="side-section">Администрирование</div>
+            <a href="{% url 'reports_index' %}" class="side-link {% if '/reports/' in request.path %}is-active{% endif %}">
+              <span class="side-icon">📊</span> Отчёты
+            </a>
+            <a href="{% url 'techcard_list' %}" class="side-link {% if '/techcards/' in request.path %}is-active{% endif %}">
+              <span class="side-icon">📋</span> Техкарты
+            </a>
+            <a href="{% url 'shop_calculator' %}" class="side-link {% if '/calculator' in request.path %}is-active{% endif %}">
+              <span class="side-icon">🧮</span> Калькулятор
+            </a>
+            <a href="{% url 'import_upload' %}" class="side-link {% if '/import/' in request.path %}is-active{% endif %}">
+              <span class="side-icon">⬆</span> Импорт Excel
+            </a>
+            <a href="/admin/" class="side-link">
+              <span class="side-icon">⚙</span> Админка
+            </a>
+          {% endif %}
+        {% endif %}
+      </nav>
+    </div>
+  </aside>
+
+  <!-- Затемнение при открытом мобильном меню -->
+  <div class="nav-overlay" id="nav-overlay" hidden></div>
+
+  <!-- Основной контент -->
+  <main class="main-content {% block main_class %}{% endblock %}">
+    {% if messages %}
+      <ul class="msgs" role="status">
+        {% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}
+      </ul>
     {% endif %}
-  {% endif %}
-</nav>
-<main class="{% block main_class %}{% endblock %}">
-  {% if messages %}<ul class="msgs" role="status">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
-  {% block content %}{% endblock %}
-</main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Нижняя навигация (только телефон) -->
+  <nav class="bottom-nav" aria-label="Основная навигация">
+    {% if user.is_seamstress %}
+      <a href="{{ u_home }}" class="bottom-link {% if request.path == u_home %}is-active{% endif %}">
+        <span class="bottom-icon">⌂</span>
+        <span>Главная</span>
+      </a>
+      <a href="{{ u_my }}" class="bottom-link {% if '/my/' in request.path and '/money' not in request.path %}is-active{% endif %}">
+        <span class="bottom-icon">✎</span>
+        <span>Выработка</span>
+      </a>
+      <a href="{{ u_j }}" class="bottom-link {% if request.path == u_j %}is-active{% endif %}">
+        <span class="bottom-icon">☰</span>
+        <span>Записи</span>
+      </a>
+      <a href="{{ u_m }}" class="bottom-link {% if request.path == u_m %}is-active{% endif %}">
+        <span class="bottom-icon">₽</span>
+        <span>Деньги</span>
+      </a>
+    {% else %}
+      <a href="{{ u_home }}" class="bottom-link {% if request.path == u_home %}is-active{% endif %}">
+        <span class="bottom-icon">⌂</span>
+        <span>Главная</span>
+      </a>
+      <a href="{{ u_p }}" class="bottom-link {% if request.path == u_p %}is-active{% endif %}">
+        <span class="bottom-icon">✓</span>
+        <span>Проверить{% if nav_pending %}<span class="badge badge-sm">{{ nav_pending }}</span>{% endif %}</span>
+      </a>
+      <a href="{{ u_add }}" class="bottom-link bottom-link-primary {% if '/journal/add' in request.path %}is-active{% endif %}">
+        <span class="bottom-icon">＋</span>
+        <span>Добавить</span>
+      </a>
+      <a href="{{ u_o }}" class="bottom-link {% if '/orders/' in request.path %}is-active{% endif %}">
+        <span class="bottom-icon">▦</span>
+        <span>Заказы</span>
+      </a>
+      <a href="{{ u_j }}" class="bottom-link {% if request.path == u_j %}is-active{% endif %}">
+        <span class="bottom-icon">☰</span>
+        <span>Журнал</span>
+      </a>
+    {% endif %}
+  </nav>
+</div>
+
+<script>
+(function () {
+  var toggle = document.getElementById('nav-toggle');
+  var side = document.getElementById('side-nav');
+  var overlay = document.getElementById('nav-overlay');
+  if (!toggle || !side) return;
+
+  function openNav() {
+    side.classList.add('is-open');
+    overlay.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('nav-open');
+  }
+  function closeNav() {
+    side.classList.remove('is-open');
+    overlay.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('nav-open');
+  }
+
+  toggle.addEventListener('click', function () {
+    if (side.classList.contains('is-open')) closeNav();
+    else openNav();
+  });
+  overlay.addEventListener('click', closeNav);
+
+  // Закрываем меню при переходе по ссылке (на мобильном)
+  side.querySelectorAll('a').forEach(function (a) {
+    a.addEventListener('click', closeNav);
+  });
+})();
+</script>
 {% endblock %}

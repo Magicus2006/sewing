@@ -3,9 +3,21 @@
 {% block title %}Новое изделие{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
-<p><a href="{% url 'order_detail' order.pk %}?tab=items">← {{ order.title }}</a></p>
-<h1>Новое изделие</h1>
-<p class="muted">Заказ «{{ order.title }}» · {{ client.name }}</p>
+
+<nav class="breadcrumb" aria-label="Навигация">
+  <a href="{% url 'order_list' %}">Заказы</a>
+  <span class="bc-sep">/</span>
+  <a href="{% url 'order_detail' order.pk %}?tab=items">{{ order.title|truncatechars:30 }}</a>
+  <span class="bc-sep">/</span>
+  <span>Новое изделие</span>
+</nav>
+
+<header class="page-head">
+  <div>
+    <h1>Новое изделие</h1>
+    <p class="muted" style="margin:0">Заказ «{{ order.title }}» · {{ client.name }}</p>
+  </div>
+</header>
 
 {% if errors %}
 <div role="alert" class="error">
@@ -20,12 +32,22 @@
   <input type="hidden" name="edited" id="edited" value="{{ values.edited }}">
   <input type="hidden" name="template_id" id="template-id" value="{{ values.template_id }}">
 
-  <div class="tabs" role="tablist" aria-label="Разделы изделия">
-    <button type="button" role="tab" data-tab="params" id="tab-params" aria-controls="panel-params">Основные параметры</button>
-    <button type="button" role="tab" data-tab="techcard" id="tab-techcard" aria-controls="panel-techcard">Тех. карта <span class="tab-count" id="ops-count">0</span></button>
+  {# Шаги #}
+  <div class="wizard-steps" role="tablist" aria-label="Разделы изделия">
+    <button type="button" role="tab" class="wizard-step" data-tab="params" id="tab-params" aria-controls="panel-params">
+      <span class="wizard-num">1</span>
+      <span class="wizard-label">Параметры</span>
+    </button>
+    <span class="wizard-line" aria-hidden="true"></span>
+    <button type="button" role="tab" class="wizard-step" data-tab="techcard" id="tab-techcard" aria-controls="panel-techcard">
+      <span class="wizard-num">2</span>
+      <span class="wizard-label">Тех. карта</span>
+      <span class="tab-count" id="ops-count">0</span>
+    </button>
   </div>
 
-  <section role="tabpanel" data-panel="params" id="panel-params" aria-labelledby="tab-params">
+  {# ===== Шаг 1: Параметры ===== #}
+  <section role="tabpanel" data-panel="params" id="panel-params" aria-labelledby="tab-params" class="wizard-panel card-block">
     <div class="field {% if errors.name %}has-error{% endif %}">
       <label for="f-name">Название изделия</label>
       <input id="f-name" class="big-input" name="name" value="{{ values.name }}" autocomplete="off" required placeholder="например, Блузка">
@@ -35,10 +57,15 @@
     <div class="field {% if errors.number %}has-error{% endif %}">
       <label for="f-number">Номер изделия</label>
       <input id="f-number" class="big-input" name="number" value="{{ values.number }}" autocomplete="off" maxlength="12" placeholder="{{ suggested_prefix }}01" aria-describedby="number-hint">
-      <p class="muted" id="number-hint">Две буквы и номер, например {{ suggested_prefix }}01. Префикс клиента: <strong>{{ suggested_prefix }}</strong>{% if not client.prefix %} (подобран по названию клиента, закрепится за ним после первого изделия){% endif %}. Свободный номер подставлен сам, его можно изменить. Если очистить поле, он подставится автоматически.</p>
+      <p class="muted field-hint" id="number-hint">
+        Две буквы и номер, например <strong>{{ suggested_prefix }}01</strong>.
+        Префикс клиента: <strong>{{ suggested_prefix }}</strong>{% if not client.prefix %} (подберётся по названию клиента){% endif %}.
+        Свободный номер подставлен сам — можно изменить. Если очистить поле, подставится автоматически.
+      </p>
       {% if errors.number %}<p class="field-error">{{ errors.number }}</p>{% endif %}
     </div>
 
+    <h3 class="form-section-title">Цена и количество</h3>
     <div class="money-grid">
       <div class="field {% if errors.customer_price %}has-error{% endif %}">
         <label for="f-price">Цена за изделие, ₽</label>
@@ -56,30 +83,54 @@
         {% if errors.total %}<p class="field-error">{{ errors.total }}</p>{% endif %}
       </div>
     </div>
-    <p class="muted" id="total-hint">Цена или количество меняются, и сумма пересчитывается. Сумма меняется, и пересчитывается цена за изделие.</p>
+    <p class="muted field-hint" id="total-hint">Меняете цену или количество — сумма пересчитывается. Меняете сумму — пересчитывается цена за изделие.</p>
 
-    <details class="calc-more" {% if errors.tax_pct or errors.cutting_cost or errors.shop_pct %}open{% endif %}>
-      <summary>Расчёт для цеха: налог {{ values.tax_pct }}% · раскрой {{ values.cutting_cost }} ₽ · цех {{ values.shop_pct }}% <span class="muted">(изменить)</span></summary>
+    <details class="calc-more calc-more-card" {% if errors.tax_pct or errors.cutting_cost or errors.shop_pct %}open{% endif %}>
+      <summary>
+        <span class="calc-more-title">Расчёт для цеха</span>
+        <span class="calc-more-values muted">налог {{ values.tax_pct }}% · раскрой {{ values.cutting_cost }} ₽ · цех {{ values.shop_pct }}%</span>
+      </summary>
       <div class="calc-grid three">
-        <div class="field {% if errors.tax_pct %}has-error{% endif %}"><label for="f-tax">Налог, %</label><input id="f-tax" name="tax_pct" value="{{ values.tax_pct }}" inputmode="decimal">{% if errors.tax_pct %}<p class="field-error">{{ errors.tax_pct }}</p>{% endif %}</div>
-        <div class="field {% if errors.cutting_cost %}has-error{% endif %}"><label for="f-cut">Раскрой, ₽</label><input id="f-cut" name="cutting_cost" value="{{ values.cutting_cost }}" inputmode="decimal">{% if errors.cutting_cost %}<p class="field-error">{{ errors.cutting_cost }}</p>{% endif %}</div>
-        <div class="field {% if errors.shop_pct %}has-error{% endif %}"><label for="f-shop">Процент цеха, %</label><input id="f-shop" name="shop_pct" value="{{ values.shop_pct }}" inputmode="decimal">{% if errors.shop_pct %}<p class="field-error">{{ errors.shop_pct }}</p>{% endif %}</div>
+        <div class="field {% if errors.tax_pct %}has-error{% endif %}">
+          <label for="f-tax">Налог, %</label>
+          <input id="f-tax" name="tax_pct" value="{{ values.tax_pct }}" inputmode="decimal">
+          {% if errors.tax_pct %}<p class="field-error">{{ errors.tax_pct }}</p>{% endif %}
+        </div>
+        <div class="field {% if errors.cutting_cost %}has-error{% endif %}">
+          <label for="f-cut">Раскрой, ₽</label>
+          <input id="f-cut" name="cutting_cost" value="{{ values.cutting_cost }}" inputmode="decimal">
+          {% if errors.cutting_cost %}<p class="field-error">{{ errors.cutting_cost }}</p>{% endif %}
+        </div>
+        <div class="field {% if errors.shop_pct %}has-error{% endif %}">
+          <label for="f-shop">Процент цеха, %</label>
+          <input id="f-shop" name="shop_pct" value="{{ values.shop_pct }}" inputmode="decimal">
+          {% if errors.shop_pct %}<p class="field-error">{{ errors.shop_pct }}</p>{% endif %}
+        </div>
       </div>
-      <p class="muted">Из цены вычитается налог и раскрой, из остатка в цех идёт заданный процент. По этому фонду считаются расценки операций.</p>
+      <p class="muted field-hint">Из цены вычитается налог и раскрой, из остатка в цех идёт заданный процент. По этому фонду считаются расценки операций.</p>
     </details>
-    <p><button type="button" class="btn secondary" data-goto="techcard">Далее: тех. карта →</button></p>
+
+    <div class="wizard-nav">
+      <button type="button" class="btn" data-goto="techcard">Далее: тех. карта →</button>
+    </div>
   </section>
 
-  <section role="tabpanel" data-panel="techcard" id="panel-techcard" aria-labelledby="tab-techcard" hidden>
+  {# ===== Шаг 2: Тех. карта ===== #}
+  <section role="tabpanel" data-panel="techcard" id="panel-techcard" aria-labelledby="tab-techcard" class="wizard-panel" hidden>
     {% include "production/_ops_editor.html" %}
+
+    <div class="wizard-nav wizard-nav-split">
+      <button type="button" class="btn secondary" data-goto="params">← Параметры</button>
+      <button class="btn" type="submit">Добавить изделие</button>
+    </div>
   </section>
 
-  <div class="actions sticky-actions">
+  {# Липкая панель действий (видна на обоих шагах на мобильном) #}
+  <div class="actions sticky-actions sticky-actions-add" id="sticky-add-actions">
+    <a href="{% url 'order_detail' order.pk %}?tab=items" class="btn secondary small">Отмена</a>
     <button class="btn" type="submit">Добавить изделие</button>
-    <a href="{% url 'order_detail' order.pk %}?tab=items">Отмена</a>
   </div>
 </form>
-
 
 <script src="{% static 'js/item_form.js' %}"></script>
 <script src="{% static 'js/money_fields.js' %}"></script>
