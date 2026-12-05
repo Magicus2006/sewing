@@ -327,10 +327,10 @@ def test_item_page_links(client, users, item):
     url = reverse("item_detail", args=[item.order_id, item.pk])
     client.force_login(users["admin"])
     html = client.get(url).content.decode()
-    assert edit_url(item) in html and "История изменений (1)" in html
+    assert edit_url(item) in html and "История (1)" in html
     client.force_login(users["chief"])
     html = client.get(url).content.decode()
-    assert edit_url(item) not in html and "История изменений (1)" in html
+    assert edit_url(item) not in html and "История (1)" in html
 
 
 # ---------------------------------------------------------------- страница истории

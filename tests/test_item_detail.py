@@ -86,7 +86,7 @@ def test_items_tab_is_only_the_table(client, users, org, item):
     client.force_login(users["admin"])
     html = client.get(reverse("order_detail", args=[item.order.pk]), {"tab": "items"}).content.decode()
     table = html.split('class="t items-table"')[1].split("</table>")[0]
-    assert headers(table) == ["Название изделия", "Процент выполнения", "Цена", "Кол-во", "Сумма"]
+    assert headers(table) == ["Изделие", "Прогресс", "Цена", "Кол-во", "Сумма"]
     assert "Операция 1" not in html and "Операция 2" not in html     # техкарта не на этой вкладке
     assert "<h2>" not in html and "Таблица расценок" not in html
 
@@ -105,7 +105,7 @@ def test_items_tab_percent_for_non_admin(client, users, org, item):
     done(users["admin"], org, item, 2, 10)
     client.force_login(users["chief"])
     html = client.get(reverse("order_detail", args=[item.order.pk]), {"tab": "items"}).content.decode()
-    assert headers(html.split('class="t items-table"')[1].split("</table>")[0]) == ["Название изделия", "Процент выполнения", "Кол-во"]
+    assert headers(html.split('class="t items-table"')[1].split("</table>")[0]) == ["Изделие", "Прогресс", "Кол-во"]
     assert "100%" in html and "37000" not in digits(html)
 
 
@@ -116,10 +116,11 @@ def test_item_page_shows_techcard_and_progress(client, users, org, item):
     client.force_login(users["admin"])
     html = client.get(reverse("item_detail", args=[item.order.pk, item.pk])).content.decode()
     assert "Тех. карта" in html and "Операция 1" in html and "Операция 2" in html
-    assert "ВК01" in html and "Блузка" in html and "Выполнено" in html
+    assert "ВК01" in html and "Блузка" in html and "выполнено" in html
     assert reverse("item_ratesheet", args=[item.order.pk, item.pk]) in html
     assert reverse("order_detail", args=[item.order.pk]) + "?tab=items" in html        # ссылка назад на вкладку «Изделия»
-    row1 = re.sub(r"\s+", " ", html.split("Операция 1")[1].split("</tr>")[0])
+    table = html.split('<table class="t">')[1]                                          # таблица, а не карточки для телефона
+    row1 = re.sub(r"\s+", " ", table.split("Операция 1")[1].split("</tr>")[0])
     assert ">4<" in row1 and ">6<" in row1                                              # сделано 4, осталось 6
 
 

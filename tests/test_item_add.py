@@ -189,7 +189,7 @@ def test_window_is_admin_only(client, users, order):
 
 def test_window_get_has_two_tabs_and_defaults(admin_client, order):
     html = admin_client.get(reverse("item_add", args=[order.pk])).content.decode()
-    assert "Основные параметры" in html and "Тех. карта" in html
+    assert "Параметры" in html and "Тех. карта" in html
     assert 'value="РО01"' in html and 'name="customer_price"' in html and 'name="total"' in html and 'name="qty" value="1"' in html
     assert 'value="8"' in html and 'value="15"' in html and 'value="60"' in html
     assert "js/item_form.js" in html and 'id="src"' in html

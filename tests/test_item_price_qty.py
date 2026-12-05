@@ -79,7 +79,7 @@ def test_chief_sees_only_quantity_field(client, users, item):
 def test_master_has_no_form_and_sees_quantity(client, users, item):
     client.force_login(users["master"])
     html = client.get(url(item)).content.decode()
-    assert 'id="params-form"' not in html and 'name="qty"' not in html and "10 шт." in html
+    assert 'id="params-form"' not in html and 'name="qty"' not in html and "шт. в заказе" in html and "<b>10</b>" in html
 
 
 def test_seamstress_and_master_cannot_post(client, users, item):
@@ -220,11 +220,11 @@ def test_rates_total_shown_on_item_page(client, users, item):
     total = sum(rates(item))
     client.force_login(users["admin"])
     html = client.get(url(item)).content.decode()
-    assert "Сумма расценок всех операций" in html
+    assert "сумма расценок" in html                                                        # в сводке сверху
     footer = html.split("<tfoot>")[1].split("</tfoot>")[0]
-    assert "Сумма расценок" in footer and digits(str(total)) in digits(footer)
-    params = html.split("Сумма расценок всех операций")[1][:120]
-    assert digits(str(total)) in digits(params)
+    assert "Сумма расценок" in footer and digits(str(total)) in digits(footer)             # и итогом под таблицей
+    summary = html.split("сумма расценок")[0][-120:]
+    assert digits(str(total)) in digits(summary)
 
 
 def test_rates_total_equals_shop_fund(client, users, item):
@@ -235,7 +235,7 @@ def test_rates_total_equals_shop_fund(client, users, item):
 def test_rates_total_visible_to_all_staff_and_follows_edits(client, users, item):
     for key in ("chief", "master"):
         client.force_login(users[key])
-        assert "Сумма расценок всех операций" in client.get(url(item)).content.decode()
+        assert "сумма расценок" in client.get(url(item)).content.decode()
     post(client, users["admin"], item, customer_price="450", qty="10", total="", edited="price")
     client.force_login(users["chief"])
     html = client.get(url(item)).content.decode()

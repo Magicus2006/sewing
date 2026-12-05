@@ -37,7 +37,7 @@ def test_list_is_table_with_required_columns(client, users, two_items):
     client.force_login(users["admin"])
     html = client.get(reverse("order_list")).content.decode()
     head = html.split("<thead>")[1].split("</thead>")[0]
-    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", head) == ["Дата", "Название заказа", "Заказчик", "Сумма", "Комментарий"]
+    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", head) == ["Дата", "Название", "Заказчик", "Статус", "Сумма", "Комментарий"]
     row = html.split("<tbody>")[1].split("</tbody>")[0]
     assert "Блузки и брюки" in row and "ООО Ромашка" in row and "Срочно, ткань от заказчика" in row
     assert two_items.created_at.strftime("%d.%m.%Y") in row
@@ -92,7 +92,7 @@ def test_detail_opens_on_params_tab(client, users, two_items):
     client.force_login(users["admin"])
     html = client.get(reverse("order_detail", args=[two_items.pk])).content.decode()
     assert 'aria-current="page"' in html.split('class="tabs"')[1].split("</nav>")[0]
-    assert "Основные параметры" in html and "Изделия" in html
+    assert "Параметры" in html and "Изделия" in html
     assert "Дата заказа" in html and "Заказчик" in html and "Срочно, ткань от заказчика" in html
     assert "620250" in digits(html.split("Сумма заказа")[1][:80])
     assert "Название изделия" not in html                     # таблица изделий на другой вкладке
@@ -108,7 +108,7 @@ def test_items_tab_table(client, users, two_items):
     client.force_login(users["admin"])
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()
     table = html.split('class="t items-table"')[1].split("</table>")[0]
-    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Название изделия", "Процент выполнения", "Цена", "Кол-во", "Сумма"]
+    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Изделие", "Прогресс", "Цена", "Кол-во", "Сумма"]
     assert "Блузка" in table and "Брюки" in table
     body = table.split("<tbody>")[1].split("</tbody>")[0]
     assert "37000" in digits(body) and "250250" in digits(body)   # 370,00 × 10 = 3700,00; 500,50 × 5 = 2502,50
@@ -120,7 +120,7 @@ def test_items_tab_hides_prices_from_non_admin(client, users, two_items):
     client.force_login(users["chief"])
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()
     table = html.split('class="t items-table"')[1].split("</table>")[0]
-    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Название изделия", "Процент выполнения", "Кол-во"]
+    assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Изделие", "Прогресс", "Кол-во"]
     assert "37000" not in digits(table) and "6202" not in digits(html)
     client.force_login(users["master"])
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()
@@ -131,7 +131,7 @@ def test_items_tab_empty_order(client, users, org):
     order = make_order(org)
     client.force_login(users["admin"])
     html = client.get(reverse("order_detail", args=[order.pk]), {"tab": "items"}).content.decode()
-    assert "В заказе нет изделий" in html
+    assert "В заказе пока нет изделий" in html
 
 
 # ---------------------------------------------------------------- сохранение по вкладкам
