@@ -155,3 +155,25 @@ def test_item_page_without_operations(client, users, org):
     client.force_login(users["admin"])
     html = client.get(reverse("item_detail", args=[order.pk, it.pk])).content.decode()
     assert "нет операций" in html and "0%" in html
+
+
+def test_item_workspace_shows_production_summary_and_next_operation(client, users, org, item):
+    done(users["admin"], org, item, 1, 4)
+    client.force_login(users["master"])
+    html = client.get(reverse("item_detail", args=[item.order.pk, item.pk])).content.decode()
+    assert "Состояние изделия" in html
+    assert "Подтверждено" in html and "На проверке" in html and "Осталось" in html
+    assert "Следующая незакрытая операция" in html
+    assert "Операция 1" in html and "Внести выработку" in html
+    assert f"?op={item.operations.get(seq=1).pk}" in html
+
+
+def test_item_workspace_keeps_prices_hidden_from_chief_and_master(client, users, org, item):
+    url = reverse("item_detail", args=[item.order.pk, item.pk])
+    for key in ("chief", "master"):
+        client.force_login(users[key])
+        html = client.get(url).content.decode()
+        assert "Цена заказчика" not in html
+        assert "Расчёт стоимости для цеха" not in html
+        assert "Цена за изделие" not in html
+        assert "Тех. карта и операции" in html
