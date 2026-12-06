@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -10,7 +11,7 @@ from journal.views import role_required
 from org.models import Seamstress
 from production.models import Order, OrderItem
 from production.scope import visible_orders
-from .models import HomeworkContract, HomeworkContractOperation, HomeworkPayment, HomeworkRateMode, HomeworkWork, PayoutMethod
+from .models import HomeworkContract, HomeworkContractOperation, HomeworkPayment, HomeworkRateChange, HomeworkRateMode, HomeworkWork, PayoutMethod
 
 homework_required = role_required("admin", "chief")
 
@@ -34,7 +35,7 @@ def order_homeworkers(request, order_pk):
         seamstresses = Seamstress.objects.filter(memberships__brigade__workshop=request.user.workshop, is_active=True).distinct()
     else:
         seamstresses = Seamstress.objects.filter(is_active=True)
-    contracts = list(order.homework_contracts.select_related("item", "seamstress").prefetch_related("operations", "work", "payments"))
+    contracts = list(order.homework_contracts.select_related("item", "seamstress").prefetch_related("operations", "work", "payments", "rate_changes"))
     if request.method == "POST":
         action = request.POST.get("action")
         try:
@@ -67,10 +68,32 @@ def order_homeworkers(request, order_pk):
                         continue
                     raw_rate = request.POST.get(f"rate_{op.pk}", "").strip() or str(op.rate)
                     rate = _money(raw_rate, "Расценка")
-                    if mode == HomeworkRateMode.TECHCARD:
-                        rate = op.rate
                     HomeworkContractOperation.objects.create(contract=contract, item_operation=op, operation_name=op.name, rate=rate)
                 messages.success(request, "Договорённость сохранена. Расценки зафиксированы.")
+            elif action == "rate_update":
+                contract = get_object_or_404(HomeworkContract.objects.prefetch_related("operations"), pk=request.POST.get("contract"), order=order, is_active=True)
+                with transaction.atomic():
+                    if contract.mode == HomeworkRateMode.PACKAGE:
+                        new_rate = _money(request.POST.get("package_rate"), "Цена комплекса")
+                        old_rate = contract.package_rate or Decimal("0")
+                        if new_rate != old_rate:
+                            HomeworkRateChange.objects.create(contract=contract, operation_name=contract.package_name or "Комплекс операций",
+                                old_rate=old_rate, new_rate=new_rate, changed_by=request.user)
+                            contract.package_rate = new_rate
+                            contract.save(update_fields=["package_rate"])
+                    else:
+                        for operation in contract.operations.all():
+                            raw = request.POST.get(f"rate_{operation.pk}")
+                            if raw is None:
+                                continue
+                            new_rate = _money(raw, f"Расценка «{operation.operation_name}»")
+                            if new_rate != operation.rate:
+                                HomeworkRateChange.objects.create(contract=contract, operation=operation,
+                                    operation_name=operation.operation_name, old_rate=operation.rate,
+                                    new_rate=new_rate, changed_by=request.user)
+                                operation.rate = new_rate
+                                operation.save(update_fields=["rate"])
+                messages.success(request, "Расценки обновлены. Ранее начисленные суммы не изменились.")
             elif action == "work":
                 contract = get_object_or_404(HomeworkContract, pk=request.POST.get("contract"), order=order, is_active=True)
                 qty = int(request.POST.get("quantity", "0"))
