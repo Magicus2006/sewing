@@ -110,7 +110,7 @@
 
 <div class="order-items-toolbar">
   <div><span class="workspace-kicker">Состав заказа</span><h2>Изделия</h2><p>{{ items_count }} позиций в заказе</p></div>
-  {% if user.is_admin_role %}<a class="btn" href="{% url 'item_add' order.pk %}">+ Добавить изделие</a>{% endif %}
+  {% if user.is_admin_role %}<a class="btn small order-add-item-btn" href="{% url 'item_add' order.pk %}">+ Добавить изделие</a>{% endif %}
 </div>
 
 {% if items %}
@@ -134,7 +134,7 @@
 
 <div class="item-table-wrap scroll order-item-table">
   <table class="t items-table">
-    <thead><tr><th>Изделие</th><th class="num">Прогресс</th>{% if show_prices %}<th class="num">Цена</th>{% endif %}<th class="num">Кол-во</th>{% if show_prices %}<th class="num">Сумма</th>{% endif %}</tr></thead>
+    <thead><tr><th>Изделие</th><th class="num">Прогресс</th>{% if show_prices %}<th class="num">Цена</th>{% endif %}<th class="num">Кол-во</th>{% if show_prices %}<th class="num">Сумма</th>{% endif %}{% if can_add_entry %}<th class="num">Действие</th>{% endif %}</tr></thead>
     <tbody>
       {% for row in items %}
       <tr class="item-row" data-href="{% url 'item_detail' order.pk row.item.pk %}">
@@ -143,10 +143,11 @@
         {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
         <td class="num">{{ row.item.qty }}</td>
         {% if show_prices %}<td class="num nowrap">{{ row.sum|floatformat:"2g" }} ₽</td>{% endif %}
+        {% if can_add_entry %}<td class="num nowrap order-item-action-cell">{% if row.bn %}<a class="btn small order-item-work-btn" href="{% url 'journal_add' %}?op={{ row.bn.op.pk }}&amp;next={{ return_url|urlencode }}">Выработка</a>{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>
-    <tfoot><tr><td><strong>Итого</strong></td><td></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}</tr></tfoot>
+    <tfoot><tr><td><strong>Итого</strong></td><td></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}{% if can_add_entry %}<td></td>{% endif %}</tr></tfoot>
   </table>
 </div>
 {% else %}
