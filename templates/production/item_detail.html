@@ -181,7 +181,7 @@
 {% if show_prices %}
 <details class="item-cost-details">
   <summary>Расчёт стоимости для цеха</summary>
-  <p class="muted">Налог {{ item.tax_pct }}% · раскрой {{ item.cutting_cost }} ₽ · цех {{ item.shop_pct }}%</p>
+  <p class="muted">налог {{ item.tax_pct }}% · раскрой {{ item.cutting_cost }} ₽ · цех {{ item.shop_pct }}%</p>
   <p><strong>Сумма расценок:</strong> {{ rates_total|floatformat:"2g" }} ₽</p>
 </details>
 {% endif %}
