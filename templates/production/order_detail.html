@@ -31,6 +31,7 @@
 <nav class="tabs order-workspace-tabs" aria-label="Разделы заказа">
   <a href="?tab=params" {% if tab == "params" %}class="active" aria-current="page"{% endif %}>Параметры</a>
   <a href="?tab=items" {% if tab == "items" %}class="active" aria-current="page"{% endif %}>Изделия <span class="tab-count">{{ items_count }}</span></a>
+  <a href="{% url 'order_homeworkers' order.pk %}">Надомницы</a>
 </nav>
 
 {% if tab == "params" %}
