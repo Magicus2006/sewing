@@ -71,6 +71,22 @@ class HomeworkContractOperation(models.Model):
         ordering = ["id"]
 
 
+class HomeworkRateChange(models.Model):
+    """История изменения расценок; начисления по уже сданным работам не пересчитываются."""
+    contract = models.ForeignKey(HomeworkContract, on_delete=models.CASCADE, related_name="rate_changes")
+    operation = models.ForeignKey(HomeworkContractOperation, on_delete=models.SET_NULL, null=True, blank=True, related_name="rate_changes")
+    operation_name = models.CharField("Операция / комплекс", max_length=200)
+    old_rate = models.DecimalField("Старая цена, ₽", max_digits=12, decimal_places=2)
+    new_rate = models.DecimalField("Новая цена, ₽", max_digits=12, decimal_places=2)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Изменение расценки надомницы"
+        verbose_name_plural = "История расценок надомниц"
+        ordering = ["-changed_at", "-id"]
+
+
 class HomeworkWork(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "На проверке"
