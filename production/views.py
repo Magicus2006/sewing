@@ -1,11 +1,11 @@
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError
-from django.db.models import DecimalField, ExpressionWrapper, F, Sum
+from django.db.models import DecimalField, ExpressionWrapper, F, Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
@@ -41,15 +41,80 @@ def order_total_expr():
 @staff_required
 def order_list(request):
     status = request.GET.get("status", "")
-    orders = visible_orders(request.user).select_related("client", "workshop").annotate(total=order_total_expr())
+    deadline_filter = request.GET.get("deadline", "")
+    search = request.GET.get("q", "").strip()
+    orders_qs = (
+        visible_orders(request.user)
+        .select_related("client", "workshop")
+        .prefetch_related("items__operations")
+        .annotate(total=order_total_expr())
+    )
     if status in OrderStatus.values:
-        orders = orders.filter(status=status)
-    orders = list(orders)
-    show_prices = request.user.role == "admin"  # цены заказчика видит только администратор
+        orders_qs = orders_qs.filter(status=status)
+    if search:
+        search_filter = Q(title__icontains=search) | Q(client__name__icontains=search)
+        if search.isdigit():
+            search_filter |= Q(pk=int(search))
+        orders_qs = orders_qs.filter(search_filter)
+    if request.user.role == "admin":
+        today = timezone.localdate()
+        active_statuses = (OrderStatus.NEW, OrderStatus.IN_PROGRESS)
+        if deadline_filter == "overdue":
+            orders_qs = orders_qs.filter(status__in=active_statuses, due_date__lt=today)
+        elif deadline_filter == "soon":
+            orders_qs = orders_qs.filter(
+                status__in=active_statuses, due_date__gte=today, due_date__lte=today + timedelta(days=3)
+            )
+        elif deadline_filter == "attention":
+            orders_qs = orders_qs.filter(
+                status__in=active_statuses, due_date__lte=today + timedelta(days=3)
+            )
+    orders = list(orders_qs.order_by(F("due_date").asc(nulls_last=True), "-created_at"))
+
+    # Собираем выработку одним запросом для всех изделий списка, а не отдельно для каждой строки.
+    item_ids = [item.pk for order in orders for item in order.items.all()]
+    totals_by_operation = {}
+    if item_ids:
+        rows = (
+            WorkEntry.objects.filter(item_operation__item_id__in=item_ids)
+            .exclude(status=EntryStatus.CANCELLED)
+            .values("item_operation_id", "status")
+            .annotate(total=Sum("qty"))
+        )
+        for row in rows:
+            totals_by_operation.setdefault(row["item_operation_id"], {})[row["status"]] = row["total"] or 0
+
+    today = timezone.localdate()
+    for order in orders:
+        pairs = []
+        for item in order.items.all():
+            progress = []
+            for op in item.operations.all():
+                totals = totals_by_operation.get(op.pk, {})
+                confirmed = totals.get(EntryStatus.CONFIRMED, 0)
+                pending = totals.get(EntryStatus.PENDING, 0)
+                progress.append({
+                    "op": op,
+                    "confirmed": confirmed,
+                    "pending": pending,
+                    "remaining": item.qty - confirmed - pending,
+                    "percent": min(100, round(confirmed * 100 / item.qty)) if item.qty else 0,
+                })
+            pairs.append((item, progress))
+        order.progress_percent = order_percent(pairs)
+        order.items_count = len(pairs)
+        order.deadline = deadline_info(order.due_date, order.status, today)
+
+    show_prices = request.user.role == "admin"
     grand_total = sum((o.total for o in orders if o.total is not None), Decimal("0")) if show_prices else None
     return render(request, "production/order_list.html", {
-        "orders": orders, "status": status, "statuses": OrderStatus.choices,
-        "show_prices": show_prices, "grand_total": grand_total,
+        "orders": orders,
+        "status": status,
+        "statuses": OrderStatus.choices,
+        "deadline_filter": deadline_filter,
+        "search": search,
+        "show_prices": show_prices,
+        "grand_total": grand_total,
     })
 
 

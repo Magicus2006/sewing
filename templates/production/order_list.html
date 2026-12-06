@@ -1,111 +1,113 @@
 {% extends "app_base.html" %}
 {% block title %}Заказы{% endblock %}
-{% block main_class %}wide{% endblock %}
+{% block main_class %}wide order-list-page{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>Заказы</h1>
-  {% if user.is_admin_role %}
-  <a class="btn small" href="/admin/production/order/add/">+ Новый заказ</a>
-  {% endif %}
-</div>
-
-<form class="filters filters-compact" method="get">
+<header class="order-list-heading">
   <div>
-    <label for="status">Статус</label>
-    <select id="status" name="status" onchange="this.form.submit()">
+    <p class="dashboard-eyebrow">ПРОИЗВОДСТВО</p>
+    <h1>Заказы</h1>
+    <p class="muted order-list-subtitle">{% if deadline_filter == "overdue" %}Просроченные заказы{% elif deadline_filter == "soon" %}Срок сегодня или в ближайшие 3 дня{% elif deadline_filter == "attention" %}Заказы, требующие внимания{% else %}Найдите заказ или отфильтруйте список{% endif %}</p>
+  </div>
+  {% if user.is_admin_role %}
+    <a class="btn small order-create-btn" href="/admin/production/order/add/">+ Новый заказ</a>
+  {% endif %}
+</header>
+
+<form class="order-search" method="get" role="search">
+  {% if deadline_filter %}<input type="hidden" name="deadline" value="{{ deadline_filter }}">{% endif %}
+  <label class="order-search-field">
+    <span aria-hidden="true">⌕</span>
+    <input type="search" name="q" value="{{ search }}" placeholder="Номер заказа, название или клиент" aria-label="Поиск заказов">
+  </label>
+  <label class="order-status-select">
+    <span class="sr-only">Статус заказа</span>
+    <select name="status" aria-label="Статус заказа">
       <option value="">Все статусы</option>
-      {% for v, l in statuses %}
-        <option value="{{ v }}" {% if status == v %}selected{% endif %}>{{ l }}</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
-  </div>
+  </label>
+  <button class="btn small" type="submit">Найти</button>
+  {% if search or status or deadline_filter %}
+    <a class="order-reset" href="{% url 'order_list' %}">Сбросить</a>
+  {% endif %}
 </form>
 
-{# ===== Мобильные карточки ===== #}
-<div class="order-cards">
+{% if user.is_admin_role %}
+<nav class="order-deadline-filters" aria-label="Фильтр по срокам">
+  <a class="{% if not deadline_filter %}active{% endif %}" href="{% url 'order_list' %}{% if status %}?status={{ status }}{% endif %}">Все заказы</a>
+  <a class="{% if deadline_filter == 'overdue' %}active{% endif %}" href="{% url 'order_list' %}?deadline=overdue">Просроченные</a>
+  <a class="{% if deadline_filter == 'soon' %}active{% endif %}" href="{% url 'order_list' %}?deadline=soon">Скоро срок</a>
+  <a class="{% if deadline_filter == 'attention' %}active{% endif %}" href="{% url 'order_list' %}?deadline=attention">Требуют внимания</a>
+</nav>
+{% endif %}
+
+<div class="order-list-summary">
+  <span><strong>{{ orders|length }}</strong> {% if orders|length == 1 %}заказ{% elif orders|length > 1 and orders|length < 5 %}заказа{% else %}заказов{% endif %}</span>
+  {% if show_prices and grand_total is not None %}<span>Сумма по списку: <strong>{{ grand_total|floatformat:"2g" }} ₽</strong></span>{% endif %}
+</div>
+
+<div class="order-cards order-cards-modern">
   {% for o in orders %}
-  <a class="order-card" href="{% url 'order_detail' o.pk %}">
-    <div class="order-card-top">
-      <span class="order-card-date">{{ o.created_at|date:"d.m.Y" }}</span>
-      <span class="status-pill status-{{ o.status }}">{{ o.get_status_display }}</span>
-    </div>
-    <div class="order-card-title">{{ o.title }}</div>
-    <div class="order-card-meta">
-      <span>{{ o.client.name }}</span>
-      {% if user.is_admin_role %}<span class="muted">· {{ o.workshop.name }}</span>{% endif %}
-    </div>
-    {% if show_prices and o.total is not None %}
-    <div class="order-card-sum">{{ o.total|floatformat:"2g" }} ₽</div>
-    {% endif %}
-    {% if o.comment %}
-    <div class="order-card-comment">{{ o.comment|truncatechars:80 }}</div>
-    {% endif %}
-  </a>
+    <a class="order-card order-card-modern" href="{% url 'order_detail' o.pk %}">
+      <div class="order-card-top">
+        <span class="order-card-date">№{{ o.pk }} · {{ o.created_at|date:"d.m.Y" }}</span>
+        <span class="status-pill status-{{ o.status }}">{{ o.get_status_display }}</span>
+      </div>
+      <div class="order-card-title">{{ o.title }}</div>
+      <div class="order-card-meta">{{ o.client.name }}{% if user.is_admin_role %} · {{ o.workshop.name }}{% endif %}</div>
+      <div class="order-card-progress">
+        <span>Выполнено</span><strong>{{ o.progress_percent }}%</strong>
+      </div>
+      <div class="progress-bar"><i style="width:{{ o.progress_percent }}%"></i></div>
+      <div class="order-card-bottom">
+        <span class="{% if o.deadline.state == 'overdue' %}order-deadline-overdue{% elif o.deadline.state == 'soon' or o.deadline.state == 'today' %}order-deadline-soon{% endif %}">{{ o.deadline.text }}</span>
+        <span>{{ o.items_count }} изд. <b aria-hidden="true">→</b></span>
+      </div>
+    </a>
   {% empty %}
-  <div class="empty-state">
-    <p>Заказов нет.</p>
-    {% if user.is_admin_role %}
-    <p><a href="/admin/production/order/add/">Создать первый заказ</a></p>
-    {% endif %}
-  </div>
+    <div class="order-list-empty">
+      <span aria-hidden="true">⌕</span>
+      <strong>Заказы не найдены</strong>
+      <p>Измените запрос или сбросьте фильтры.</p>
+      {% if search or status or deadline_filter %}<a href="{% url 'order_list' %}">Показать все заказы</a>{% endif %}
+    </div>
   {% endfor %}
 </div>
 
-{# ===== Десктопная таблица ===== #}
-<div class="order-table-wrap scroll">
+<div class="order-table-wrap order-table-modern">
   <table class="t orders-table">
     <thead>
       <tr>
-        <th>Дата</th>
-        <th>Название</th>
-        <th>Заказчик</th>
+        <th>Заказ</th>
+        <th>Клиент</th>
+        {% if user.is_admin_role %}<th>Цех</th>{% endif %}
+        <th>Срок</th>
         <th>Статус</th>
-        {% if show_prices %}<th class="num">Сумма</th>{% endif %}
-        <th>Комментарий</th>
+        <th class="order-progress-col">Выполнение</th>
       </tr>
     </thead>
     <tbody>
       {% for o in orders %}
       <tr class="order-row" data-href="{% url 'order_detail' o.pk %}">
-        <td class="nowrap">{{ o.created_at|date:"d.m.Y" }}</td>
         <td>
-          <a href="{% url 'order_detail' o.pk %}"><strong>{{ o.title }}</strong></a>
-          {% if user.is_admin_role %}<br><span class="muted">{{ o.workshop.name }}</span>{% endif %}
+          <a href="{% url 'order_detail' o.pk %}" class="order-table-title"><strong>{{ o.title }}</strong></a>
+          <span class="order-table-number">№{{ o.pk }} · {{ o.created_at|date:"d.m.Y" }}</span>
         </td>
         <td>{{ o.client.name }}</td>
+        {% if user.is_admin_role %}<td>{{ o.workshop.name }}</td>{% endif %}
+        <td><span class="{% if o.deadline.state == 'overdue' %}order-deadline-overdue{% elif o.deadline.state == 'soon' or o.deadline.state == 'today' %}order-deadline-soon{% endif %}">{{ o.deadline.text }}</span></td>
         <td><span class="status-pill status-{{ o.status }}">{{ o.get_status_display }}</span></td>
-        {% if show_prices %}
-        <td class="num nowrap">{% if o.total is not None %}{{ o.total|floatformat:"2g" }} ₽{% else %}—{% endif %}</td>
-        {% endif %}
-        <td class="comment-cell">{{ o.comment|truncatechars:100 }}</td>
+        <td class="order-progress-cell">
+          <div class="order-progress-value">{{ o.progress_percent }}%</div>
+          <div class="progress-bar"><i style="width:{{ o.progress_percent }}%"></i></div>
+        </td>
       </tr>
       {% empty %}
-      <tr>
-        <td colspan="{% if show_prices %}6{% else %}5{% endif %}" class="muted">Заказов нет.</td>
-      </tr>
+      <tr><td colspan="{% if user.is_admin_role %}6{% else %}5{% endif %}" class="muted">Заказы не найдены.</td></tr>
       {% endfor %}
     </tbody>
-    {% if show_prices and orders %}
-    <tfoot>
-      <tr>
-        <td colspan="4"><strong>Итого</strong></td>
-        <td class="num nowrap"><strong>{{ grand_total|floatformat:"2g" }} ₽</strong></td>
-        <td></td>
-      </tr>
-    </tfoot>
-    {% endif %}
   </table>
 </div>
-
-{% if user.is_admin_role %}
-<p class="muted page-note">Новые заказы и изделия создаются в <a href="/admin/production/order/add/">администрировании</a>.</p>
-{% endif %}
-
-<script>
-  document.querySelectorAll('tr.order-row').forEach(function (tr) {
-    tr.addEventListener('click', function (e) {
-      if (!e.target.closest('a')) location.href = tr.dataset.href;
-    });
-  });
-</script>
 {% endblock %}
