@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
@@ -347,18 +348,26 @@ def item_work(request, order_pk, item_pk):
         return redirect("item_work", order_pk=order.pk, item_pk=item.pk)
 
     rows = []
+    pending_total = confirmed_total = 0
     for op in item.operations.order_by("seq"):
-        totals = services.operation_totals(op)
+        scoped_entries = manageable_entries(request.user).filter(item_operation=op).exclude(status=EntryStatus.CANCELLED)
+        by_status = {
+            r["status"]: r["total"] or 0
+            for r in scoped_entries.values("status").annotate(total=Sum("qty"))
+        }
+        pending = by_status.get(EntryStatus.PENDING, 0)
+        confirmed = by_status.get(EntryStatus.CONFIRMED, 0)
         pending_entries = list(
-            manageable_entries(request.user).filter(
-                item_operation=op, status=EntryStatus.PENDING
-            ).select_related("seamstress", "brigade").order_by("entry_date", "id")
+            scoped_entries.filter(status=EntryStatus.PENDING)
+            .select_related("seamstress", "brigade").order_by("entry_date", "id")
         )
+        pending_total += pending
+        confirmed_total += confirmed
         rows.append({
             "op": op,
-            "pending": totals["pending"],
-            "confirmed": totals["confirmed"],
-            "total": totals["pending"] + totals["confirmed"],
+            "pending": pending,
+            "confirmed": confirmed,
+            "total": pending + confirmed,
             "pending_entries": pending_entries,
         })
 
@@ -366,5 +375,8 @@ def item_work(request, order_pk, item_pk):
         "order": order,
         "item": item,
         "rows": rows,
+        "pending_total": pending_total,
+        "confirmed_total": confirmed_total,
+        "all_total": pending_total + confirmed_total,
         "back_url": reverse("item_detail", args=[order.pk, item.pk]),
     })
