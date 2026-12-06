@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
-from org.models import Brigade, Seamstress, SeamstressBrigade, Workshop
+from org.models import Brigade, Seamstress, SeamstressBrigade
 from org.scope import visible_brigades, visible_seamstresses, visible_workshops
 from production.models import ItemOperation, Order, OrderItem
 
@@ -293,9 +293,12 @@ def quick_create_work_reference(request, kind):
         )
         if not seamstress.is_active:
             return JsonResponse({"error": "Эта швея неактивна."}, status=400)
-        SeamstressBrigade.objects.get_or_create(
+        membership, _ = SeamstressBrigade.objects.get_or_create(
             seamstress=seamstress, brigade=brigade, defaults={"is_active": True}
         )
+        if not membership.is_active:
+            membership.is_active = True
+            membership.save(update_fields=["is_active"])
         return JsonResponse({"id": seamstress.pk, "label": seamstress.full_name, "brigade": brigade.pk, "created": created})
 
     return JsonResponse({"error": "Неизвестный тип справочника."}, status=404)
