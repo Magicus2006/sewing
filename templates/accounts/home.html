@@ -1,6 +1,81 @@
 {% extends "app_base.html" %}
-{% block title %}Главная{% endblock %}
+{% block title %}{% if admin_dashboard %}Обзор{% else %}Главная{% endif %}{% endblock %}
+{% block main_class %}{% if admin_dashboard %}dashboard-page{% endif %}{% endblock %}
 {% block content %}
+{% if admin_dashboard %}
+<section class="admin-dashboard">
+  <header class="dashboard-heading">
+    <div>
+      <p class="dashboard-eyebrow">ПАНЕЛЬ УПРАВЛЕНИЯ</p>
+      <h1>Добро пожаловать, {{ user.full_name|default:"" }}</h1>
+      <p class="dashboard-subtitle">Сначала важное. Остальное — в разделах.</p>
+    </div>
+    <a class="dashboard-primary-action" href="{% url 'order_list' %}">Все заказы <span aria-hidden="true">→</span></a>
+  </header>
+
+  <section class="dashboard-metrics" aria-label="Требуют внимания">
+    <a class="dashboard-metric dashboard-metric-critical" href="{% url 'order_list' %}?deadline=overdue">
+      <span class="dashboard-metric-label">Просроченные</span>
+      <strong>{{ overdue_count }}</strong>
+      <span class="dashboard-metric-note">заказы с истёкшим сроком</span>
+    </a>
+    <a class="dashboard-metric" href="{% url 'order_list' %}?deadline=soon">
+      <span class="dashboard-metric-label">Скоро срок</span>
+      <strong>{{ due_soon_count }}</strong>
+      <span class="dashboard-metric-note">сегодня или в ближайшие 3 дня</span>
+    </a>
+    <a class="dashboard-metric" href="{% url 'pending_list' %}">
+      <span class="dashboard-metric-label">На подтверждении</span>
+      <strong>{{ nav_pending }}</strong>
+      <span class="dashboard-metric-note">записи ожидают проверки</span>
+    </a>
+  </section>
+
+  <section class="dashboard-section">
+    <div class="dashboard-section-heading">
+      <div>
+        <h2>Требуют внимания</h2>
+        <p>Заказы, по которым приближается или уже прошёл срок сдачи</p>
+      </div>
+      {% if problem_count %}<span class="dashboard-count">{{ problem_count }}</span>{% endif %}
+    </div>
+
+    {% if problem_orders %}
+      <div class="dashboard-issues">
+        {% for row in problem_orders %}
+          <a class="dashboard-issue dashboard-issue-{{ row.issue_level }}" href="{% url 'order_detail' row.order.pk %}">
+            <span class="dashboard-issue-marker" aria-hidden="true"></span>
+            <span class="dashboard-issue-main">
+              <strong>{{ row.order.title }}</strong>
+              <span>{{ row.order.client.name }} · {{ row.order.workshop.name }}</span>
+              <small>№{{ row.order.pk }} · {{ row.issue_text }}</small>
+            </span>
+            <span class="dashboard-issue-status">{{ row.issue_title }}</span>
+            <span class="dashboard-issue-arrow" aria-hidden="true">→</span>
+          </a>
+        {% endfor %}
+      </div>
+      {% if problem_count > 8 %}
+        <a class="dashboard-more" href="{% url 'order_list' %}?deadline=attention">Показать все проблемные заказы →</a>
+      {% endif %}
+    {% else %}
+      <div class="dashboard-empty">
+        <span class="dashboard-empty-icon" aria-hidden="true">✓</span>
+        <div>
+          <strong>Срочных проблем со сроками нет</strong>
+          <p>Если появятся заказы с близким или прошедшим сроком, они появятся здесь.</p>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="dashboard-quick-links" aria-label="Быстрые переходы">
+    <a href="{% url 'order_list' %}"><span aria-hidden="true">▤</span><span><strong>Заказы</strong><small>Список и ход выполнения</small></span><b>→</b></a>
+    <a href="{% url 'pending_list' %}"><span aria-hidden="true">✓</span><span><strong>Подтверждение</strong><small>Проверить выработку</small></span><b>→</b></a>
+    <a href="{% url 'journal_list' %}"><span aria-hidden="true">≡</span><span><strong>Журнал</strong><small>Все записи производства</small></span><b>→</b></a>
+  </section>
+</section>
+{% else %}
 <h1>{{ user.get_role_display }}</h1>
 
 <div class="scope">
@@ -52,4 +127,5 @@
   {% if user.is_admin_role %}<li><a href="{% url 'import_upload' %}">Импорт техкарты из Excel <small>загрузить таблицу операций</small></a></li>{% endif %}
   {% if user.is_admin_role %}<li><a href="/admin/">Администрирование <small>цеха, бригады, пользователи, заказы</small></a></li>{% endif %}
 </ul>
+{% endif %}
 {% endblock %}
