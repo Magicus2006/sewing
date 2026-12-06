@@ -1881,3 +1881,6 @@ tr.row-hot td { background: #FFF6E0; }
   .item-work-summary-main { grid-template-columns:4.5rem minmax(0,1fr); }
   .item-work-alert { gap:.5rem; }
 }
+
+.item-tech-workspace[data-view="full"] .op-remaining { display:flex; }
+.item-tech-workspace[data-view="overview"] .op-remaining { display:flex; }
