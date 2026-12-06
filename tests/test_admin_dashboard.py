@@ -79,3 +79,31 @@ def test_admin_order_deadline_filters_are_actionable(client, users, admin_orders
     assert soon.title in soon_html
     assert overdue.title not in soon_html
     assert no_deadline.title not in soon_html
+
+
+@pytest.mark.django_db
+def test_order_list_searches_by_title_and_number(client, users, admin_orders):
+    overdue, soon, no_deadline, completed = admin_orders
+    client.force_login(users["admin"])
+
+    by_title = client.get(reverse("order_list") + "?q=Срочный")
+    assert by_title.status_code == 200
+    assert "Срочный заказ" in by_title.content.decode()
+    assert "Просроченный заказ" not in by_title.content.decode()
+
+    by_number = client.get(reverse("order_list") + f"?q={overdue.pk}")
+    assert by_number.status_code == 200
+    assert "Просроченный заказ" in by_number.content.decode()
+    assert "Срочный заказ" not in by_number.content.decode()
+
+
+@pytest.mark.django_db
+def test_order_list_renders_compact_progress_and_deadline(client, users, admin_orders):
+    client.force_login(users["admin"])
+    response = client.get(reverse("order_list"))
+    html = response.content.decode()
+
+    assert response.status_code == 200
+    assert "Выполнено" in html
+    assert "Просрочено на 2 дн." in html
+    assert "0%" in html
