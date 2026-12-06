@@ -22,7 +22,7 @@
   </div>
   <div class="item-table-wrap scroll">
     <table class="t items-table work-approval-table">
-      <thead><tr><th>№</th><th>Операция</th><th class="num">Цена</th><th class="num">Не одобренная выработка</th><th class="num">Одобренная</th><th class="num">Общая</th></tr></thead>
+      <thead><tr><th>№</th><th>Операция</th><th class="num">Цена</th><th class="num">Не одобренная выработка</th><th class="num">Одобренная</th><th class="num">Общая</th><th class="work-action-heading">Добавить</th></tr></thead>
       <tbody>
         {% for row in rows %}
         <tr>
@@ -36,12 +36,13 @@
           </td>
           <td class="num">{{ row.confirmed }}</td>
           <td class="num"><strong>{{ row.total }}</strong></td>
+          <td class="work-action-cell"><a class="work-add-entry" href="{% url 'journal_add' %}?op={{ row.op.pk }}&amp;next={% url 'item_work' order.pk item.pk %}" aria-label="Добавить выработку по операции {{ row.op.name }}" title="Добавить выработку">+</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="muted">В техкарте пока нет операций.</td></tr>
+        <tr><td colspan="7" class="muted">В техкарте пока нет операций.</td></tr>
         {% endfor %}
       </tbody>
-      <tfoot><tr><td colspan="3"><strong>Итого по изделию</strong></td><td class="num"><strong>{{ pending_total }}</strong></td><td class="num"><strong>{{ confirmed_total }}</strong></td><td class="num"><strong>{{ all_total }}</strong></td></tr></tfoot>
+      <tfoot><tr><td colspan="3"><strong>Итого по изделию</strong></td><td class="num"><strong>{{ pending_total }}</strong></td><td class="num"><strong>{{ confirmed_total }}</strong></td><td class="num"><strong>{{ all_total }}</strong></td><td></td></tr></tfoot>
     </table>
   </div>
 </section>
@@ -79,6 +80,10 @@
 .work-approval-table th,.work-approval-table td{vertical-align:middle}
 .work-pending-link{border:0;background:transparent;color:var(--primary,#2563eb);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:5px 8px;border-radius:6px}
 .work-pending-link:hover{background:rgba(37,99,235,.08)}
+.work-action-heading,.work-action-cell{text-align:center!important;width:76px}
+.work-add-entry{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid var(--border,#d1d5db);border-radius:8px;background:var(--surface,#fff);color:var(--primary,#2563eb);font-size:22px;font-weight:500;line-height:1;text-decoration:none;transition:background .15s,border-color .15s}
+.work-add-entry:hover{background:rgba(37,99,235,.08);border-color:var(--primary,#2563eb)}
+.work-add-entry:focus-visible{outline:2px solid var(--primary,#2563eb);outline-offset:2px}
 .work-approval-dialog{width:min(620px,calc(100% - 28px));max-height:85vh;border:1px solid var(--border,#ddd);border-radius:16px;padding:22px;background:var(--surface,#fff);color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.22)}
 .work-approval-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(2px)}
 .work-approval-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
