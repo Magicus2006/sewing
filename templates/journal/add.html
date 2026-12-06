@@ -12,49 +12,149 @@
   {% csrf_token %}
   {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
   {% if scope.item %}<input type="hidden" name="item" value="{{ scope.item }}">{% elif scope.order %}<input type="hidden" name="order" value="{{ scope.order }}">{% endif %}
-  <label for="seamstress">Швея</label>
-  <select id="seamstress" name="seamstress" required>
-    <option value="">Выберите</option>
-    {% for s in seamstresses %}
-      <option value="{{ s.pk }}" data-brigades="{% for bid in memberships|get_item:s.pk %}{{ bid }}{% if not forloop.last %},{% endif %}{% endfor %}" {% if form.seamstress == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.full_name }}</option>
-    {% endfor %}
-  </select>
+  <input type="hidden" id="op" name="op" value="{{ form.op }}">
 
-  <label for="brigade">Бригада</label>
-  <select id="brigade" name="brigade" required>
-    <option value="">Выберите</option>
-    {% for b in brigades %}<option value="{{ b.pk }}" {% if form.brigade == b.pk|stringformat:"s" %}selected{% endif %}>{{ b.name }}{% if user.is_admin_role %} ({{ b.workshop.name }}){% endif %}</option>{% endfor %}
-  </select>
+  <div class="work-entry-field">
+    <div class="work-entry-label-row"><label for="brigade">1. Бригада</label><button class="work-inline-add" type="button" data-create="brigade">+ Добавить бригаду</button></div>
+    <select id="brigade" name="brigade" required>
+      <option value="">Сначала выберите бригаду</option>
+      {% for b in brigades %}<option value="{{ b.pk }}" {% if form.brigade == b.pk|stringformat:"s" %}selected{% endif %}>{{ b.name }}{% if user.is_admin_role %} ({{ b.workshop.name }}){% endif %}</option>{% endfor %}
+    </select>
+  </div>
 
-  <label for="op">Операция</label>
-  <select id="op" name="op" required>
-    <option value="">Выберите</option>
-    {% for title, ops in groups.items %}
-      <optgroup label="{{ title }}">
-        {% for o in ops %}<option value="{{ o.pk }}" {% if form.op == o.pk|stringformat:"s" %}selected{% endif %}>{{ o.seq }}. {{ o.name }} ({{ o.rate }} ₽)</option>{% endfor %}
-      </optgroup>
-    {% endfor %}
-  </select>
+  <div class="work-entry-field">
+    <div class="work-entry-label-row"><label for="seamstress">2. Швея</label><button class="work-inline-add" type="button" data-create="seamstress" disabled>+ Добавить швею</button></div>
+    <select id="seamstress" name="seamstress" required>
+      <option value="">Сначала выберите бригаду</option>
+      {% for s in seamstresses %}
+        <option value="{{ s.pk }}" data-brigades="{% for bid in memberships|get_item:s.pk %}{{ bid }}{% if not forloop.last %},{% endif %}{% endfor %}" {% if form.seamstress == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.full_name }}</option>
+      {% endfor %}
+    </select>
+  </div>
 
-  <label for="date">Дата</label>
-  <input id="date" type="date" name="date" value="{{ form.date }}" required>
+  <div class="work-entry-context">
+    <span>Операция</span>
+    <strong>{% for title, ops in groups.items %}{% for o in ops %}{% if form.op == o.pk|stringformat:"s" %}{{ o.seq }}. {{ o.name }}{% endif %}{% endfor %}{% endfor %}</strong>
+    <small>Определена автоматически по выбранной строке техкарты</small>
+  </div>
 
-  <label for="qty">Количество</label>
-  <input id="qty" class="qty" type="number" inputmode="numeric" name="qty" min="1" step="1" value="{{ form.qty }}" required>
+  <div class="work-entry-field">
+    <label for="date">Дата</label>
+    <input id="date" type="date" name="date" value="{{ form.date }}" required>
+  </div>
+  <div class="work-entry-field">
+    <label for="qty">Количество</label>
+    <input id="qty" class="qty" type="number" inputmode="numeric" name="qty" min="1" step="1" value="{{ form.qty }}" required>
+  </div>
 
   {% if overrun %}
     <div class="warn" role="alert">
       {{ error }}
       {% if can_force %}
         <label style="font-weight:400"><input type="checkbox" name="force" value="1" style="width:1.25rem;height:1.25rem"> Всё равно сохранить с превышением</label>
-      {% else %}
-        <p>Исправьте количество.</p>
-      {% endif %}
+      {% else %}<p>Исправьте количество.</p>{% endif %}
     </div>
   {% endif %}
-  <button class="btn" type="submit">Сохранить</button>
+  <button class="btn" type="submit">Сохранить выработку</button>
   {% if next_url %}<a href="{{ next_url }}">Отмена</a>{% endif %}
 </form>
+
+<dialog id="work-reference-dialog" class="work-reference-dialog">
+  <form id="work-reference-form" method="dialog">
+    <div class="work-reference-head"><h2 id="work-reference-title">Добавить</h2><button type="button" class="work-reference-close" data-reference-close aria-label="Закрыть">×</button></div>
+    <label for="reference-name" id="reference-name-label">Название</label>
+    <input id="reference-name" name="name" required autocomplete="off">
+    <div id="reference-workshop-wrap" hidden>
+      <label for="reference-workshop">Цех</label>
+      <select id="reference-workshop">
+        {% for w in workshops %}<option value="{{ w.pk }}">{{ w.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <p class="work-reference-error" id="reference-error" role="alert" hidden></p>
+    <div class="work-reference-actions"><button type="button" class="btn secondary" data-reference-close>Отмена</button><button type="submit" class="btn">Добавить</button></div>
+  </form>
+</dialog>
+
+<style>
+#add-form{display:grid;gap:1rem;max-width:620px}
+.work-entry-field{display:grid;gap:.4rem}
+.work-entry-label-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.work-entry-label-row label,.work-entry-field>label{font-weight:650}
+.work-inline-add{border:0;background:transparent;color:var(--thread-dark);font:inherit;font-size:.82rem;font-weight:650;cursor:pointer;padding:.25rem}
+.work-inline-add:disabled{opacity:.45;cursor:not-allowed}
+.work-entry-context{display:grid;gap:.2rem;padding:.8rem 1rem;border:1px solid var(--seam);border-radius:var(--radius);background:var(--paper)}
+.work-entry-context>span,.work-entry-context small{color:var(--muted);font-size:.78rem}
+.work-entry-context strong{font-size:.95rem}
+.work-reference-dialog{width:min(440px,calc(100% - 28px));border:1px solid var(--seam);border-radius:14px;padding:1.2rem;background:var(--surface);color:var(--ink);box-shadow:0 18px 55px #0003}
+.work-reference-dialog::backdrop{background:#0f172a88}
+.work-reference-dialog form{display:grid;gap:.8rem}
+.work-reference-head,.work-reference-actions{display:flex;align-items:center;justify-content:space-between;gap:.7rem}
+.work-reference-head h2{margin:0;font-size:1.15rem}
+.work-reference-close{border:0;background:none;color:inherit;font-size:1.6rem;cursor:pointer}
+.work-reference-error{margin:0;color:var(--alert);font-size:.85rem}
+.work-reference-actions{justify-content:flex-end;margin-top:.3rem}
+@media(max-width:520px){.work-entry-label-row{align-items:flex-start}.work-reference-dialog{padding:1rem}}
+</style>
+<script>
+(function(){
+  var brigade=document.getElementById('brigade'), seamstress=document.getElementById('seamstress');
+  var addBrigade=document.querySelector('[data-create="brigade"]'), addSeamstress=document.querySelector('[data-create="seamstress"]');
+  var dialog=document.getElementById('work-reference-dialog'), refForm=document.getElementById('work-reference-form');
+  var nameInput=document.getElementById('reference-name'), title=document.getElementById('work-reference-title');
+  var nameLabel=document.getElementById('reference-name-label'), workshopWrap=document.getElementById('reference-workshop-wrap');
+  var error=document.getElementById('reference-error'), activeKind='';
+  var csrf=(document.querySelector('[name=csrfmiddlewaretoken]')||{}).value||'';
+
+  function filterSeamstresses(){
+    var brigadeId=brigade.value;
+    Array.prototype.forEach.call(seamstress.options,function(option){
+      if(!option.value)return;
+      var ids=(option.dataset.brigades||'').split(',');
+      var allowed=ids.indexOf(brigadeId)!==-1;
+      option.hidden=!allowed; option.disabled=!allowed;
+    });
+    if(seamstress.selectedOptions.length && seamstress.selectedOptions[0].disabled) seamstress.value='';
+    seamstress.disabled=!brigadeId;
+    addSeamstress.disabled=!brigadeId;
+    if(!brigadeId) seamstress.value='';
+  }
+  brigade.addEventListener('change',filterSeamstresses);
+  filterSeamstresses();
+
+  function openCreate(kind){
+    activeKind=kind; error.hidden=true; error.textContent=''; nameInput.value='';
+    var isBrigade=kind==='brigade';
+    title.textContent=isBrigade?'Добавить бригаду':'Добавить швею';
+    nameLabel.textContent=isBrigade?'Название бригады':'ФИО швеи';
+    workshopWrap.hidden=!isBrigade;
+    if(!isBrigade && !brigade.value)return;
+    if(dialog.showModal)dialog.showModal();
+    nameInput.focus();
+  }
+  addBrigade.addEventListener('click',function(){openCreate('brigade');});
+  addSeamstress.addEventListener('click',function(){openCreate('seamstress');});
+  document.querySelectorAll('[data-reference-close]').forEach(function(button){button.addEventListener('click',function(){dialog.close();});});
+  refForm.addEventListener('submit',async function(event){
+    event.preventDefault();
+    var data=new URLSearchParams({name:nameInput.value.trim(),csrfmiddlewaretoken:csrf});
+    if(activeKind==='brigade')data.set('workshop',document.getElementById('reference-workshop').value);
+    else data.set('brigade',brigade.value);
+    try{
+      var response=await fetch('/journal/quick-create/'+activeKind+'/',{method:'POST',headers:{'X-Requested-With':'XMLHttpRequest','Content-Type':'application/x-www-form-urlencoded'},body:data.toString()});
+      var result=await response.json();
+      if(!response.ok)throw new Error(result.error||'Не удалось добавить запись.');
+      if(activeKind==='brigade'){
+        var option=document.createElement('option');option.value=result.id;option.textContent=result.label;option.selected=true;brigade.appendChild(option);
+        var sopt=document.createElement('option');sopt.value='';sopt.textContent='Выберите швею';sopt.disabled=true;sopt.selected=true;
+        seamstress.value='';filterSeamstresses();
+      }else{
+        var option=document.createElement('option');option.value=result.id;option.textContent=result.label;option.dataset.brigades=String(result.brigade);option.selected=true;seamstress.appendChild(option);
+      }
+      dialog.close();
+    }catch(err){error.textContent=err.message;error.hidden=false;}
+  });
+})();
+</script>
 
 <script>
   // Показываем только бригады выбранной швеи. Без JavaScript проверка выполняется на сервере.
