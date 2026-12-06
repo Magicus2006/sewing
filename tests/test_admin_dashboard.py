@@ -63,3 +63,19 @@ def test_admin_home_has_clear_empty_state(client, users, org):
 
     assert response.status_code == 200
     assert "Срочных проблем со сроками нет" in html
+
+
+@pytest.mark.django_db
+def test_admin_order_deadline_filters_are_actionable(client, users, admin_orders):
+    overdue, soon, no_deadline, completed = admin_orders
+    client.force_login(users["admin"])
+
+    overdue_html = client.get(reverse("order_list") + "?deadline=overdue").content.decode()
+    assert overdue.title in overdue_html
+    assert soon.title not in overdue_html
+    assert completed.title not in overdue_html
+
+    soon_html = client.get(reverse("order_list") + "?deadline=soon").content.decode()
+    assert soon.title in soon_html
+    assert overdue.title not in soon_html
+    assert no_deadline.title not in soon_html
