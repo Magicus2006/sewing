@@ -52,11 +52,10 @@ def order_list(request):
     if status in OrderStatus.values:
         orders_qs = orders_qs.filter(status=status)
     if search:
-        orders_qs = orders_qs.filter(
-            Q(title__icontains=search)
-            | Q(client__name__icontains=search)
-            | Q(pk__icontains=search)
-        )
+        search_filter = Q(title__icontains=search) | Q(client__name__icontains=search)
+        if search.isdigit():
+            search_filter |= Q(pk=int(search))
+        orders_qs = orders_qs.filter(search_filter)
     if request.user.role == "admin":
         today = timezone.localdate()
         active_statuses = (OrderStatus.NEW, OrderStatus.IN_PROGRESS)
