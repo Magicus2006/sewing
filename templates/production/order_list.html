@@ -3,13 +3,13 @@
 {% block main_class %}wide{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>Заказы</h1>
+  <div><h1>Заказы</h1>{% if deadline_filter %}<p class="muted">{% if deadline_filter == "overdue" %}Просроченные заказы{% elif deadline_filter == "soon" %}Срок сегодня или в ближайшие 3 дня{% else %}Заказы, требующие внимания{% endif %}</p>{% endif %}</div>
   {% if user.is_admin_role %}
   <a class="btn small" href="/admin/production/order/add/">+ Новый заказ</a>
   {% endif %}
 </div>
 
-<form class="filters filters-compact" method="get">
+<form class="filters filters-compact" method="get">\n  {% if deadline_filter %}<input type="hidden" name="deadline" value="{{ deadline_filter }}">{% endif %}
   <div>
     <label for="status">Статус</label>
     <select id="status" name="status" onchange="this.form.submit()">
