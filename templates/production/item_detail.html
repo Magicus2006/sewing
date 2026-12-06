@@ -12,47 +12,50 @@
   <span>{% if item.number %}{{ item.number }} {% endif %}{{ item.name|truncatechars:30 }}</span>
 </nav>
 
-<header class="item-header">
-  <h1>
-    {% if item.number %}<span class="item-number">{{ item.number }}</span>{% endif %}
-    {{ item.name }}
-  </h1>
-  <p class="muted">{{ order.client.name }} · заказ «{{ order.title }}»</p>
+<header class="item-workspace-header">
+  <div class="item-workspace-heading">
+    <div class="item-workspace-titleline">
+      {% if item.number %}<span class="item-workspace-number">{{ item.number }}</span>{% endif %}
+      <h1>{{ item.name }}</h1>
+    </div>
+    <p class="item-workspace-order">
+      <a href="{% url 'order_detail' order.pk %}?tab=items">{{ order.title }}</a>
+      <span>·</span> {{ order.client.name }}
+      {% if order.due_date %}<span>·</span> срок {{ order.due_date|date:"d.m.Y" }}{% endif %}
+    </p>
+  </div>
+  <a class="item-back-link" href="{% url 'order_detail' order.pk %}?tab=items">← К изделиям заказа</a>
 </header>
 
-{# Сводка прогресса #}
-<section class="progress-summary card-block">
-  <div class="progress-summary-main">
-    <div class="progress-big">{{ percent }}%</div>
-    <div class="progress-label">выполнено</div>
+<section class="item-work-summary card-block" aria-label="Состояние изделия">
+  <div class="item-work-summary-main">
+    <div class="item-work-percent">
+      <strong class="progress-big">{{ percent }}%</strong>
+      <span class="progress-label">выполнено</span>
+    </div>
+    <div class="item-work-progress">
+      <div class="item-work-progress-label"><span>Общий прогресс</span><strong>{{ percent }}%</strong></div>
+      <div class="progress-bar progress-bar-lg" role="progressbar" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Выполнено {{ percent }} процентов">
+        <i style="width: {{ percent }}%"></i>
+      </div>
+      <p class="item-work-progress-note">{{ progress_summary.completed_operations }} из {{ progress_summary.operations_count }} операций закрыто</p>
+    </div>
   </div>
-  <div class="progress-bar progress-bar-lg" aria-hidden="true">
-    <i style="width: {{ percent }}%"></i>
-  </div>
-  <div class="progress-facts">
-    <div>
-      <b>{{ item.qty }}</b>
-      <span>шт. в заказе</span>
-    </div>
-    <div>
-      <b>{{ rates_total|floatformat:"2g" }} ₽</b>
-      <span>сумма расценок</span>
-    </div>
-    {% if show_prices %}
-    <div>
-      <b>{{ item.customer_price|floatformat:"2g" }} ₽</b>
-      <span>цена за шт.</span>
-    </div>
-    {% endif %}
+  <div class="item-work-stats">
+    <div class="item-work-stat"><span>Количество</span><strong>{{ item.qty }} <small>шт.</small></strong></div>
+    <div class="item-work-stat"><span>Подтверждено</span><strong>{{ progress_summary.confirmed }} <small>по операциям</small></strong></div>
+    <div class="item-work-stat {% if progress_summary.pending %}item-work-stat-pending{% endif %}"><span>На проверке</span><strong>{{ progress_summary.pending }} <small>по операциям</small></strong></div>
+    <div class="item-work-stat"><span>Осталось</span><strong>{{ progress_summary.remaining }} <small>по операциям</small></strong></div>
+    {% if show_prices %}<div class="item-work-stat item-work-stat-price"><span>Цена заказчика</span><strong>{{ item.customer_price|floatformat:"2g" }} ₽</strong></div>{% endif %}
   </div>
   {% if bottleneck %}
-  <p class="progress-bottleneck">Больше всего осталось: <strong>«{{ bottleneck.op.name }}»</strong>, {{ bottleneck.remaining }} шт.
-    {% if can_add_entry %}<a href="{% url 'journal_add' %}?op={{ bottleneck.op.pk }}&amp;next={{ return_url|urlencode }}">+ выработка</a>{% endif %}</p>
-  {% endif %}
-  {% if show_prices %}
-  <p class="muted progress-calc-note">
-    Расчёт для цеха: налог {{ item.tax_pct }}% · раскрой {{ item.cutting_cost }} ₽ · цех {{ item.shop_pct }}%
-  </p>
+  <div class="item-work-alert">
+    <span class="item-work-alert-icon">!</span>
+    <div><strong>Больше всего работы осталось на операции</strong><span>«{{ bottleneck.op.name }}» — {{ bottleneck.remaining }} шт.</span></div>
+    {% if can_add_entry %}<a href="{% url 'journal_add' %}?op={{ bottleneck.op.pk }}&amp;next={{ return_url|urlencode }}">Внести выработку</a>{% endif %}
+  </div>
+  {% else %}
+  {% if progress %}<div class="item-work-complete">Все операции по изделию закрыты.</div>{% endif %}
   {% endif %}
 </section>
 
@@ -63,126 +66,125 @@
 {% endif %}
 
 {% if can_edit %}
-<form method="post" class="item-params card-block" id="params-form" novalidate>
-  {% csrf_token %}
-  <input type="hidden" name="edited" id="edited" value="{{ form_values.edited }}">
-  <h2>{% if show_prices %}Цена и количество{% else %}Количество{% endif %}</h2>
-  <div class="money-grid">
+<details class="item-settings card-block" {% if form_errors %}open{% endif %}>
+  <summary>
+    <span><strong>{% if show_prices %}Цена и количество{% else %}Количество изделия{% endif %}</strong><small>Параметры и стоимость</small></span>
+    <span class="item-settings-toggle">Изменить <span aria-hidden="true">⌄</span></span>
+  </summary>
+  <form method="post" class="item-params" id="params-form" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="edited" id="edited" value="{{ form_values.edited }}">
+    <div class="money-grid">
+      {% if show_prices %}
+      <div class="field {% if form_errors.customer_price %}has-error{% endif %}">
+        <label for="f-price">Цена за изделие, ₽</label>
+        <input id="f-price" class="big-input num-in" name="customer_price" value="{{ form_values.customer_price }}" inputmode="decimal" autocomplete="off">
+      </div>
+      {% endif %}
+      <div class="field {% if form_errors.qty %}has-error{% endif %}">
+        <label for="f-qty">Количество, шт.</label>
+        <input id="f-qty" class="big-input num-in" name="qty" value="{{ form_values.qty }}" inputmode="numeric" autocomplete="off">
+      </div>
+      {% if show_prices %}
+      <div class="field {% if form_errors.total %}has-error{% endif %}">
+        <label for="f-total">Сумма, ₽</label>
+        <input id="f-total" class="big-input num-in" name="total" value="{{ form_values.total }}" inputmode="decimal" autocomplete="off">
+      </div>
+      {% endif %}
+    </div>
     {% if show_prices %}
-    <div class="field {% if form_errors.customer_price %}has-error{% endif %}">
-      <label for="f-price">Цена за изделие, ₽</label>
-      <input id="f-price" class="big-input num-in" name="customer_price" value="{{ form_values.customer_price }}" inputmode="decimal" autocomplete="off">
-    </div>
+    <p class="muted">Цена или количество меняются — сумма пересчитывается. Сумма меняется — пересчитывается цена. При смене цены расценки операций пересчитываются.</p>
     {% endif %}
-    <div class="field {% if form_errors.qty %}has-error{% endif %}">
-      <label for="f-qty">Количество, шт.</label>
-      <input id="f-qty" class="big-input num-in" name="qty" value="{{ form_values.qty }}" inputmode="numeric" autocomplete="off">
-    </div>
-    {% if show_prices %}
-    <div class="field {% if form_errors.total %}has-error{% endif %}">
-      <label for="f-total">Сумма, ₽</label>
-      <input id="f-total" class="big-input num-in" name="total" value="{{ form_values.total }}" inputmode="decimal" autocomplete="off">
-    </div>
+    {% if has_work %}
+    <p class="notice" role="note">По изделию уже внесена выработка: она останется по прежним расценкам, новая пойдёт по пересчитанным.</p>
     {% endif %}
-  </div>
-  {% if show_prices %}
-  <p class="muted">Цена или количество меняются — сумма пересчитывается. Сумма меняется — пересчитывается цена. При смене цены расценки операций пересчитываются.</p>
-  {% endif %}
-  {% if has_work %}
-  <p class="notice" role="note">По изделию уже внесена выработка: она останется по прежним расценкам, новая пойдёт по пересчитанным.</p>
-  {% endif %}
-  <p><button class="btn" type="submit">Сохранить</button></p>
-</form>
+    <div class="item-settings-footer"><button class="btn" type="submit">Сохранить параметры</button></div>
+  </form>
+</details>
 {% endif %}
 
-<section class="techcard-section" data-view="full">
-  <div class="section-head">
-    <h2>Тех. карта</h2>
-    <div class="section-actions">
-      {% if can_add_entry %}<a class="btn small" href="{% url 'journal_add' %}?item={{ item.pk }}&amp;next={{ return_url|urlencode }}">+ Выработка</a>{% endif %}
+<section class="techcard-section item-tech-workspace" data-view="full">
+  <div class="item-tech-heading">
+    <div><span class="workspace-kicker">Производство</span><h2>Техкарта и операции</h2><p>{{ progress|length }} операций · {{ item.qty }} изделий</p></div>
+    <div class="item-tech-tools">
+      {% if can_add_entry %}<a class="btn item-add-work-btn" href="{% url 'journal_add' %}?item={{ item.pk }}&amp;next={{ return_url|urlencode }}">+ Внести выработку</a>{% endif %}
       <span class="view-switch" role="group" aria-label="Вид техкарты">
-        <button type="button" data-set-view="overview" aria-pressed="false">Обзор</button>
+        <button type="button" data-set-view="overview" aria-pressed="false">Кратко</button>
         <button type="button" data-set-view="full" aria-pressed="true">Подробно</button>
       </span>
       {% if user.is_admin_role %}
-      <a class="btn small" href="{% url 'item_techcard_edit' order.pk item.pk %}">Редактировать</a>
+      <a class="btn small secondary" href="{% url 'item_techcard_edit' order.pk item.pk %}">Редактировать техкарту</a>
       {% endif %}
-      <a class="btn small quiet" href="{% url 'item_techcard_history' order.pk item.pk %}">История ({{ revisions_count }})</a>
+      <a class="btn small quiet" href="{% url 'item_techcard_history' order.pk item.pk %}">История · {{ revisions_count }}</a>
       <a class="btn small quiet" href="{% url 'item_ratesheet' order.pk item.pk %}">Расценки · PDF/Excel</a>
     </div>
   </div>
 
+  {% if next_operation %}
+  <div class="item-next-operation">
+    <div><span class="workspace-kicker">Следующая незакрытая операция</span><strong>{{ next_operation.op.seq }}. {{ next_operation.op.name }}</strong><small>Осталось {{ next_operation.remaining }} шт.</small></div>
+    {% if can_add_entry %}<a class="btn" href="{% url 'journal_add' %}?op={{ next_operation.op.pk }}&amp;next={{ return_url|urlencode }}">Внести выработку</a>{% endif %}
+  </div>
+  {% endif %}
+
   {% if progress %}
-  {# Мобильные карточки операций #}
   <div class="op-cards">
     {% for p in progress %}
-    <div class="op-card {% if p.remaining == 0 %}op-done{% elif p.pending %}op-pending{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} op-hot{% endif %}">
+    <article class="op-card {% if p.remaining <= 0 %}op-done{% elif p.pending %}op-pending{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} op-hot{% endif %}">
       <div class="op-card-top">
         <span class="op-seq">{{ p.op.seq }}</span>
         <span class="op-name">{{ p.op.name }}</span>
-        <span class="op-remaining"><b>{{ p.remaining }}</b> ост.</span>
-        <span class="op-rate">{{ p.op.rate }} ₽</span>
-        {% if can_add_entry %}<a class="op-add" href="{% url 'journal_add' %}?op={{ p.op.pk }}&amp;next={{ return_url|urlencode }}" aria-label="Добавить выработку: {{ p.op.name }}">+</a>{% endif %}
+        <span class="op-remaining"><b>{{ p.remaining }}</b><small>ост.</small></span>
+        {% if can_add_entry and p.remaining > 0 %}<a class="op-add" href="{% url 'journal_add' %}?op={{ p.op.pk }}&amp;next={{ return_url|urlencode }}" aria-label="Добавить выработку: {{ p.op.name }}">+</a>{% endif %}
       </div>
-      <div class="progress-bar" aria-hidden="true">
-        <i style="width: {{ p.percent }}%"></i>
-      </div>
+      <div class="progress-bar" role="progressbar" aria-valuenow="{{ p.percent }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ p.op.name }}: {{ p.percent }} процентов"><i style="width: {{ p.percent }}%"></i></div>
       <div class="op-card-stats">
         <span class="op-stat"><b>{{ p.confirmed }}</b> сделано</span>
         {% if p.pending %}<span class="op-stat op-stat-pending"><b>{{ p.pending }}</b> на проверке</span>{% endif %}
         <span class="op-stat"><b>{{ p.remaining }}</b> осталось</span>
       </div>
-    </div>
+      <div class="item-op-footer">
+        <span>{% if p.remaining <= 0 %}Операция закрыта{% elif p.pending %}Ожидает подтверждения{% else %}В работе{% endif %}</span>
+        <span class="item-op-rate">{{ p.op.rate }} ₽/шт.</span>
+      </div>
+    </article>
     {% endfor %}
   </div>
 
-  {# Десктопная таблица #}
   <div class="op-table-wrap scroll">
-    <table class="t">
-      <thead>
-        <tr>
-          <th>№</th>
-          <th>Операция</th>
-          <th class="num col-detail">Расценка</th>
-          <th class="num col-detail">Сделано</th>
-          <th class="num col-detail">На проверке</th>
-          <th class="num">Осталось</th>
-        </tr>
-      </thead>
+    <table class="t item-operations-table">
+      <thead><tr><th>№</th><th>Операция</th><th class="num col-detail">Расценка</th><th class="num col-detail">Сделано</th><th class="num col-detail">На проверке</th><th class="num">Осталось</th><th></th></tr></thead>
       <tbody>
         {% for p in progress %}
-        <tr class="{% if p.remaining == 0 %}row-done{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} row-hot{% endif %}">
+        <tr class="{% if p.remaining <= 0 %}row-done{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} row-hot{% endif %}">
           <td>{{ p.op.seq }}</td>
-          <td>
-            {{ p.op.name }}{% if can_add_entry %} <a class="op-add" href="{% url 'journal_add' %}?op={{ p.op.pk }}&amp;next={{ return_url|urlencode }}" aria-label="Добавить выработку: {{ p.op.name }}">+</a>{% endif %}
-            <span class="bar"><i style="width: {{ p.percent }}%"></i></span>
-          </td>
-          <td class="num col-detail">{{ p.op.rate }} ₽</td>
+          <td><strong>{{ p.op.name }}</strong><span class="bar"><i style="width: {{ p.percent }}%"></i></span></td>
+          <td class="num nowrap col-detail">{{ p.op.rate }} ₽</td>
           <td class="num col-detail">{{ p.confirmed }}</td>
-          <td class="num col-detail">{% if p.pending %}<span class="status pending">{{ p.pending }}</span>{% else %}{{ p.pending }}{% endif %}</td>
+          <td class="num col-detail">{% if p.pending %}<span class="status pending">{{ p.pending }}</span>{% else %}0{% endif %}</td>
           <td class="num"><strong>{{ p.remaining }}</strong></td>
+          <td class="num">{% if can_add_entry and p.remaining > 0 %}<a class="btn small" href="{% url 'journal_add' %}?op={{ p.op.pk }}&amp;next={{ return_url|urlencode }}">+ Выработка</a>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
-      <tfoot>
-        <tr>
-          <td></td>
-          <td><strong>Сумма расценок</strong></td>
-          <td class="num nowrap col-detail"><strong>{{ rates_total|floatformat:"2g" }} ₽</strong></td>
-          <td class="col-detail"></td><td class="col-detail"></td><td></td>
-        </tr>
-      </tfoot>
+      <tfoot><tr><td></td><td><strong>Сумма расценок</strong></td><td class="num nowrap col-detail"><strong>{{ rates_total|floatformat:"2g" }} ₽</strong></td><td class="col-detail"></td><td class="col-detail"></td><td></td><td></td></tr></tfoot>
     </table>
   </div>
   {% else %}
-  <div class="empty-state">
-    <p>В техкарте изделия нет операций.</p>
-    {% if user.is_admin_role %}
-    <p><a href="{% url 'item_techcard_edit' order.pk item.pk %}">Добавить операции</a></p>
-    {% endif %}
+  <div class="empty-state item-tech-empty">
+    <p>В техкарте изделия пока нет операций.</p>
+    {% if user.is_admin_role %}<p><a class="btn" href="{% url 'item_techcard_edit' order.pk item.pk %}">Добавить операции</a></p>{% endif %}
   </div>
   {% endif %}
 </section>
+
+{% if show_prices %}
+<details class="item-cost-details">
+  <summary>Расчёт стоимости для цеха</summary>
+  <p class="muted">Налог {{ item.tax_pct }}% · раскрой {{ item.cutting_cost }} ₽ · цех {{ item.shop_pct }}%</p>
+  <p><strong>Сумма расценок:</strong> {{ rates_total|floatformat:"2g" }} ₽</p>
+</details>
+{% endif %}
 
 {% if can_edit %}<script src="{% static 'js/money_fields.js' %}"></script>{% endif %}
 <script src="{% static 'js/techcard_view.js' %}"></script>
