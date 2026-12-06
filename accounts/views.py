@@ -1,4 +1,5 @@
 import time
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
@@ -9,7 +10,9 @@ from django.views.decorators.http import require_http_methods
 
 from org.scope import visible_brigades, visible_seamstresses
 from payroll.services import reminders
+from production.models import OrderStatus
 from production.scope import visible_orders
+from production.utils import deadline_info
 
 from . import throttle
 from .models import Device, User, hash_token, normalize_phone, validate_pin
@@ -162,4 +165,55 @@ def home(request):
         "brigades": list(visible_brigades(user).select_related("workshop")),
         "reminders": reminders(user),
     }
+
+    # Администратору показываем только заказы, срок которых требует внимания.
+    # Период предупреждения согласован с deadline_info: сегодня или ближайшие 3 дня.
+    if user.is_admin_role:
+        today = timezone.localdate()
+        candidates = (
+            visible_orders(user)
+            .filter(
+                status__in=(OrderStatus.NEW, OrderStatus.IN_PROGRESS),
+                due_date__isnull=False,
+                due_date__lte=today + timedelta(days=3),
+            )
+            .select_related("client", "workshop")
+            .order_by("due_date", "-created_at")
+        )
+        problem_orders = []
+        overdue_count = 0
+        due_soon_count = 0
+        for order in candidates:
+            deadline = deadline_info(order.due_date, order.status, today)
+            if deadline["state"] == "overdue":
+                overdue_count += 1
+                issue_title = "Просрочен"
+                issue_text = deadline["text"]
+                issue_level = "critical"
+            elif deadline["state"] == "today":
+                due_soon_count += 1
+                issue_title = "Срок сегодня"
+                issue_text = "Проверьте оставшиеся работы."
+                issue_level = "warning"
+            else:
+                due_soon_count += 1
+                issue_title = "Скоро срок"
+                issue_text = deadline["text"]
+                issue_level = "warning"
+            problem_orders.append({
+                "order": order,
+                "deadline": deadline,
+                "issue_title": issue_title,
+                "issue_text": issue_text,
+                "issue_level": issue_level,
+            })
+
+        context.update({
+            "admin_dashboard": True,
+            "problem_orders": problem_orders[:8],
+            "problem_count": len(problem_orders),
+            "overdue_count": overdue_count,
+            "due_soon_count": due_soon_count,
+        })
+
     return render(request, "accounts/home.html", context)
