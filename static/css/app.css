@@ -1475,3 +1475,47 @@ table.t tr:last-child td { border-bottom: 0; }
   .ops-table .op-col-fixed::before { content: "Фикс., ₽"; color: var(--muted); font-size: 0.875rem; }
   .ops-table .op-col-fixed:has(input:disabled) { opacity: 0.45; }
 }
+
+/* сводка заказа */
+.order-summary { display: grid; gap: 1rem; padding: 1rem; margin: 0 0 1rem; }
+.os-progress { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: .25rem .75rem; }
+.os-percent { font-size: 2.25rem; font-weight: 700; line-height: 1; color: var(--thread-dark); font-variant-numeric: tabular-nums; }
+.os-label { color: var(--muted); }
+.os-progress .progress-bar { grid-column: 1 / -1; }
+.os-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+.os-fact { display: flex; flex-direction: column; padding: .5rem .75rem; border: 1px solid var(--seam); border-radius: .5rem; color: inherit; text-decoration: none; }
+.os-fact b { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.os-fact span { color: var(--muted); font-size: .875rem; }
+.os-overdue { border-color: #B3261E; background: #FDECEA; }
+.os-overdue b { color: #B3261E; }
+.os-today, .os-soon { border-color: #E2C675; background: #FFF6E0; }
+a.os-pending:hover { background: #F3F7F6; }
+
+/* узкие места */
+.bn-line { margin-top: .25rem; font-size: .875rem; color: #8A5A00; }
+.bottlenecks h2 { margin-top: 0; }
+.bn-group { border-top: 1px solid var(--seam); }
+.bn-group summary { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 3rem; cursor: pointer; }
+.bn-name { font-weight: 600; }
+.bn-count { color: var(--muted); white-space: nowrap; }
+.bn-count b { font-size: 1.25rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bn-items { margin: 0 0 .75rem; padding: 0; list-style: none; }
+.bn-items li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding: .4rem 0; }
+.bn-items li > a:first-child { flex: 1 1 10rem; }
+.bn-rem { font-variant-numeric: tabular-nums; font-weight: 600; }
+.bn-add, .op-add { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .5rem; text-decoration: none; font-weight: 600; }
+
+/* техкарта изделия: обзор и подробно */
+.view-switch { display: inline-flex; border: 2px solid var(--seam); border-radius: 999px; overflow: hidden; }
+.view-switch button { min-height: 2.5rem; padding: 0 .9rem; border: 0; background: transparent; font: inherit; cursor: pointer; color: var(--ink); }
+.view-switch button[aria-pressed="true"] { background: var(--thread); color: #fff; }
+.progress-bottleneck { margin: .5rem 0 0; padding: .5rem .75rem; background: #FFF6E0; border: 1px solid #E2C675; border-radius: .5rem; }
+.op-card.op-hot { border-left-color: #B3261E; }
+tr.row-hot td { background: #FFF6E0; }
+.op-remaining b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.techcard-section[data-view="full"] .op-remaining { display: none; }
+.techcard-section[data-view="overview"] .col-detail,
+.techcard-section[data-view="overview"] .op-card-stats,
+.techcard-section[data-view="overview"] .op-rate { display: none; }
+.techcard-section[data-view="overview"] .op-card.open .op-card-stats { display: flex; }
+.techcard-section[data-view="overview"] .op-card.open .op-rate { display: inline; }

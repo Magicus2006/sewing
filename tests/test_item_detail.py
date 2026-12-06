@@ -87,8 +87,8 @@ def test_items_tab_is_only_the_table(client, users, org, item):
     html = client.get(reverse("order_detail", args=[item.order.pk]), {"tab": "items"}).content.decode()
     table = html.split('class="t items-table"')[1].split("</table>")[0]
     assert headers(table) == ["Изделие", "Прогресс", "Цена", "Кол-во", "Сумма"]
-    assert "Операция 1" not in html and "Операция 2" not in html     # техкарта не на этой вкладке
-    assert "<h2>" not in html and "Таблица расценок" not in html
+    assert "Расценка" not in html and "На проверке" not in html      # таблицы техкарты (расценки, сделано, на проверке) здесь нет
+    assert ": ход работ" not in html and "Таблица расценок" not in html     # разделов по каждому изделию больше нет
 
 
 def test_items_tab_shows_percent_and_links_to_item(client, users, org, item):
@@ -120,7 +120,7 @@ def test_item_page_shows_techcard_and_progress(client, users, org, item):
     assert reverse("item_ratesheet", args=[item.order.pk, item.pk]) in html
     assert reverse("order_detail", args=[item.order.pk]) + "?tab=items" in html        # ссылка назад на вкладку «Изделия»
     table = html.split('<table class="t">')[1]                                          # таблица, а не карточки для телефона
-    row1 = re.sub(r"\s+", " ", table.split("Операция 1")[1].split("</tr>")[0])
+    row1 = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", table, re.S) if "<td>1</td>" in r)
     assert ">4<" in row1 and ">6<" in row1                                              # сделано 4, осталось 6
 
 

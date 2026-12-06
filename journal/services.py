@@ -93,24 +93,80 @@ def item_progress(item):
     return result
 
 
-def item_percent(item, progress=None):
-    """Процент выполнения изделия: доля подтверждённой работы по всем операциям.
+def item_work(item, progress=None):
+    """(сделано, всего) по изделию в «весе» расценок: длинная операция весит больше короткой.
 
-    Операции учитываются с весом расценки (длинная операция весит больше короткой). Если расценки нулевые,
-    считается просто доля подтверждённых штук от «операций × количество».
+    Если все расценки нулевые, вес каждой операции единица. Подтверждённое сверх количества не учитывается.
     """
-    from decimal import ROUND_HALF_UP, Decimal
+    from decimal import Decimal
 
     progress = item_progress(item) if progress is None else progress
     if not progress or not item.qty:
-        return 0
+        return Decimal(0), Decimal(0)
     qty = Decimal(item.qty)
     weights = [Decimal(p["op"].rate or 0) for p in progress]
     if sum(weights) <= 0:
         weights = [Decimal(1)] * len(progress)
     total = sum(w * qty for w in weights)
     done = sum(w * min(Decimal(p["confirmed"]), qty) for w, p in zip(weights, progress))
+    return done, total
+
+
+def _percent(done, total):
+    from decimal import ROUND_HALF_UP, Decimal
+
+    if not total:
+        return 0
     return min(100, int((done * 100 / total).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+
+
+def item_percent(item, progress=None):
+    """Процент выполнения изделия: доля подтверждённой работы по всем операциям (см. item_work)."""
+    return _percent(*item_work(item, progress))
+
+
+def order_percent(pairs):
+    """Общий процент выполнения заказа по всем изделиям. pairs: список (изделие, его progress).
+
+    Изделия складываются в одном весе (расценка × количество), поэтому дорогое изделие влияет сильнее дешёвого.
+    """
+    done = total = 0
+    for item, progress in pairs:
+        d, t = item_work(item, progress)
+        done += d
+        total += t
+    return _percent(done, total)
+
+
+def item_bottleneck(progress):
+    """Операция изделия с наибольшим остатком (остаток больше нуля) или None. При равенстве берётся более ранняя."""
+    best = None
+    for p in progress:
+        if p["remaining"] > 0 and (best is None or p["remaining"] > best["remaining"]):
+            best = p
+    return best
+
+
+def bottlenecks(pairs, limit=5):
+    """Узкие места заказа: операции с наибольшим остатком, сложенным по всем изделиям.
+
+    Операции с одинаковым названием (без учёта регистра и пробелов по краям) объединяются.
+    Возвращает до limit групп: name, remaining, items_count и items (изделие, операция, остаток) от большего остатка к меньшему.
+    """
+    groups = {}
+    for item, progress in pairs:
+        for p in progress:
+            if p["remaining"] <= 0:
+                continue
+            name = p["op"].name.strip()
+            g = groups.setdefault(name.casefold(), {"name": name, "remaining": 0, "items": []})
+            g["remaining"] += p["remaining"]
+            g["items"].append({"item": item, "op": p["op"], "remaining": p["remaining"]})
+    result = sorted(groups.values(), key=lambda g: (-g["remaining"], g["name"].casefold()))
+    for g in result:
+        g["items"].sort(key=lambda r: (-r["remaining"], r["item"].pk))
+        g["items_count"] = len(g["items"])
+    return result[:limit]
 
 
 def refresh_order_status(order):

@@ -9,6 +9,7 @@ from django.db.models import Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
 from org.models import Brigade, Seamstress, SeamstressBrigade
@@ -179,9 +180,20 @@ def journal_list(request):
     return render(request, "journal/list.html", context)
 
 
+def _safe_next(request, value):
+    """Адрес для возврата после сохранения: только свой сайт, иначе пусто."""
+    value = (value or "").strip()
+    ok = value.startswith("/") and url_has_allowed_host_and_scheme(
+        value, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    )
+    return value if ok else ""
+
+
 @staff_required
 @require_http_methods(["GET", "POST"])
 def journal_add(request):
+    """Добавление выработки. Из заказа и изделия открывается с параметрами op, item или order (что показать и выбрать)
+    и next (куда вернуться после сохранения)."""
     user = request.user
     brigades = list(visible_brigades(user).select_related("workshop"))
     seamstresses = list(visible_seamstresses(user))
@@ -194,11 +206,30 @@ def journal_add(request):
         .select_related("item__order__client")
         .order_by("item__order__title", "item__name", "seq")
     )
+    source = request.POST if request.method == "POST" else request.GET
+    scope = {k: (source.get(k, "") if source.get(k, "").isdigit() else "") for k in ("op", "item", "order")}
+    next_url = _safe_next(request, source.get("next"))
+    preselect = ""
+    shown = list(ops)
+    scope_note = ""
+    if scope["op"]:
+        chosen = next((o for o in shown if str(o.pk) == scope["op"]), None)
+        if chosen:
+            preselect = str(chosen.pk)
+            scope["item"] = str(chosen.item_id)
+    if scope["item"]:
+        shown = [o for o in shown if str(o.item_id) == scope["item"]]
+        if shown:
+            scope_note = f"{shown[0].item.name} (заказ «{shown[0].item.order.title}»)"
+    elif scope["order"]:
+        shown = [o for o in shown if str(o.item.order_id) == scope["order"]]
+        if shown:
+            scope_note = f"заказ «{shown[0].item.order.title}»"
     groups = {}
-    for op in ops:
+    for op in shown:
         groups.setdefault(f"{op.item.order.title} — {op.item.name}", []).append(op)
 
-    form = {"seamstress": "", "brigade": "", "op": "", "date": timezone.localdate().isoformat(), "qty": ""}
+    form = {"seamstress": "", "brigade": "", "op": preselect, "date": timezone.localdate().isoformat(), "qty": ""}
     error = None
     overrun = None
     if request.method == "POST":
@@ -220,12 +251,13 @@ def journal_add(request):
             error = _error_text(exc) or "Нельзя сохранить запись."
         else:
             messages.success(request, f"Запись добавлена: {seamstress.full_name}, {op.name}, {entry.qty} шт.")
-            return redirect("journal_add")
+            return redirect(next_url or "journal_add")
     return render(
         request,
         "journal/add.html",
         {"seamstresses": seamstresses, "brigades": brigades, "memberships": memberships, "groups": groups,
-         "form": form, "error": error, "overrun": overrun, "can_force": user.role in ("admin", "chief")},
+         "form": form, "error": error, "overrun": overrun, "can_force": user.role in ("admin", "chief"),
+         "scope": scope, "scope_note": scope_note, "next_url": next_url},
     )
 
 

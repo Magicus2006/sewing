@@ -9,11 +9,13 @@ from django.db.models import DecimalField, ExpressionWrapper, F, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
-from journal.models import WorkEntry
-from journal.services import item_percent, item_progress
+from journal.models import EntryStatus, WorkEntry
+from journal.scope import manageable_entries
+from journal.services import bottlenecks, item_bottleneck, item_percent, item_progress, order_percent
 from journal.views import role_required, staff_required
 
 from . import importer, itemform, ratesheet
@@ -23,7 +25,7 @@ from .models import Order, OrderItem, OrderStatus, ProductTemplate, TechCardRevi
 from .numbering import next_number, suggest_prefix
 from .scope import visible_orders
 from .services import create_item, template_totals
-from .utils import format_hms
+from .utils import deadline_info, format_hms
 
 
 ORDER_TABS = ("params", "items")
@@ -86,15 +88,24 @@ def order_detail(request, pk):
         return redirect(here)
     show_prices = user.role == "admin"
     item_list = list(order.items.all())
+    pairs = [(i, item_progress(i)) for i in item_list]
     context = {
         "order": order, "tab": tab, "can_edit": can_edit, "show_prices": show_prices,
         "statuses": OrderStatus.choices, "items_count": len(item_list),
+        # сводка в шапке: общий процент, срок, записи на подтверждение
+        "overall_percent": order_percent(pairs),
+        "deadline": deadline_info(order.due_date, order.status, timezone.localdate()),
+        "pending_count": manageable_entries(user).filter(
+            status=EntryStatus.PENDING, item_operation__item__order=order).count(),
+        "can_add_entry": order.status in (OrderStatus.NEW, OrderStatus.IN_PROGRESS),
+        "return_url": request.get_full_path(),
     }
     if show_prices:
         context["total"] = sum((i.customer_price * i.qty for i in item_list), Decimal("0"))
     if tab == "items":
-        rows = [{"item": i, "sum": i.customer_price * i.qty, "percent": item_percent(i)} for i in item_list]
-        context.update(items=rows, qty_total=sum(i.qty for i in item_list))
+        rows = [{"item": i, "sum": i.customer_price * i.qty, "percent": item_percent(i, prog), "bn": item_bottleneck(prog)}
+                for i, prog in pairs]
+        context.update(items=rows, qty_total=sum(i.qty for i in item_list), bottlenecks=bottlenecks(pairs))
     return render(request, "production/order_detail.html", context)
 
 
@@ -137,6 +148,8 @@ def item_detail(request, order_pk, item_pk):
         "rates_total": sum((p["op"].rate for p in progress), Decimal("0")),
         "revisions_count": item.revisions.count(), "form_values": form_values, "form_errors": form_errors,
         "has_work": WorkEntry.objects.filter(item_operation__item=item).exists(),
+        "return_url": request.get_full_path(),
+        "bottleneck": item_bottleneck(progress), "can_add_entry": order.status in (OrderStatus.NEW, OrderStatus.IN_PROGRESS),
     }, status=400 if form_errors else 200)
 
 

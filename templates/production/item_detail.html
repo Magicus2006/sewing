@@ -45,6 +45,10 @@
     </div>
     {% endif %}
   </div>
+  {% if bottleneck %}
+  <p class="progress-bottleneck">Больше всего осталось: <strong>«{{ bottleneck.op.name }}»</strong>, {{ bottleneck.remaining }} шт.
+    {% if can_add_entry %}<a href="{% url 'journal_add' %}?op={{ bottleneck.op.pk }}&amp;next={{ return_url|urlencode }}">+ выработка</a>{% endif %}</p>
+  {% endif %}
   {% if show_prices %}
   <p class="muted progress-calc-note">
     Расчёт для цеха: налог {{ item.tax_pct }}% · раскрой {{ item.cutting_cost }} ₽ · цех {{ item.shop_pct }}%
@@ -91,10 +95,15 @@
 </form>
 {% endif %}
 
-<section class="techcard-section">
+<section class="techcard-section" data-view="full">
   <div class="section-head">
     <h2>Тех. карта</h2>
     <div class="section-actions">
+      {% if can_add_entry %}<a class="btn small" href="{% url 'journal_add' %}?item={{ item.pk }}&amp;next={{ return_url|urlencode }}">+ Выработка</a>{% endif %}
+      <span class="view-switch" role="group" aria-label="Вид техкарты">
+        <button type="button" data-set-view="overview" aria-pressed="false">Обзор</button>
+        <button type="button" data-set-view="full" aria-pressed="true">Подробно</button>
+      </span>
       {% if user.is_admin_role %}
       <a class="btn small" href="{% url 'item_techcard_edit' order.pk item.pk %}">Редактировать</a>
       {% endif %}
@@ -107,11 +116,13 @@
   {# Мобильные карточки операций #}
   <div class="op-cards">
     {% for p in progress %}
-    <div class="op-card {% if p.remaining == 0 %}op-done{% elif p.pending %}op-pending{% endif %}">
+    <div class="op-card {% if p.remaining == 0 %}op-done{% elif p.pending %}op-pending{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} op-hot{% endif %}">
       <div class="op-card-top">
         <span class="op-seq">{{ p.op.seq }}</span>
         <span class="op-name">{{ p.op.name }}</span>
+        <span class="op-remaining"><b>{{ p.remaining }}</b> ост.</span>
         <span class="op-rate">{{ p.op.rate }} ₽</span>
+        {% if can_add_entry %}<a class="op-add" href="{% url 'journal_add' %}?op={{ p.op.pk }}&amp;next={{ return_url|urlencode }}" aria-label="Добавить выработку: {{ p.op.name }}">+</a>{% endif %}
       </div>
       <div class="progress-bar" aria-hidden="true">
         <i style="width: {{ p.percent }}%"></i>
@@ -132,23 +143,23 @@
         <tr>
           <th>№</th>
           <th>Операция</th>
-          <th class="num">Расценка</th>
-          <th class="num">Сделано</th>
-          <th class="num">На проверке</th>
+          <th class="num col-detail">Расценка</th>
+          <th class="num col-detail">Сделано</th>
+          <th class="num col-detail">На проверке</th>
           <th class="num">Осталось</th>
         </tr>
       </thead>
       <tbody>
         {% for p in progress %}
-        <tr class="{% if p.remaining == 0 %}row-done{% endif %}">
+        <tr class="{% if p.remaining == 0 %}row-done{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} row-hot{% endif %}">
           <td>{{ p.op.seq }}</td>
           <td>
-            {{ p.op.name }}
+            {{ p.op.name }}{% if can_add_entry %} <a class="op-add" href="{% url 'journal_add' %}?op={{ p.op.pk }}&amp;next={{ return_url|urlencode }}" aria-label="Добавить выработку: {{ p.op.name }}">+</a>{% endif %}
             <span class="bar"><i style="width: {{ p.percent }}%"></i></span>
           </td>
-          <td class="num">{{ p.op.rate }} ₽</td>
-          <td class="num">{{ p.confirmed }}</td>
-          <td class="num">{% if p.pending %}<span class="status pending">{{ p.pending }}</span>{% else %}{{ p.pending }}{% endif %}</td>
+          <td class="num col-detail">{{ p.op.rate }} ₽</td>
+          <td class="num col-detail">{{ p.confirmed }}</td>
+          <td class="num col-detail">{% if p.pending %}<span class="status pending">{{ p.pending }}</span>{% else %}{{ p.pending }}{% endif %}</td>
           <td class="num"><strong>{{ p.remaining }}</strong></td>
         </tr>
         {% endfor %}
@@ -157,8 +168,8 @@
         <tr>
           <td></td>
           <td><strong>Сумма расценок</strong></td>
-          <td class="num nowrap"><strong>{{ rates_total|floatformat:"2g" }} ₽</strong></td>
-          <td></td><td></td><td></td>
+          <td class="num nowrap col-detail"><strong>{{ rates_total|floatformat:"2g" }} ₽</strong></td>
+          <td class="col-detail"></td><td class="col-detail"></td><td></td>
         </tr>
       </tfoot>
     </table>
@@ -174,4 +185,5 @@
 </section>
 
 {% if can_edit %}<script src="{% static 'js/money_fields.js' %}"></script>{% endif %}
+<script src="{% static 'js/techcard_view.js' %}"></script>
 {% endblock %}

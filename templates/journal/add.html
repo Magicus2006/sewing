@@ -2,13 +2,16 @@
 {% load journal_extras %}
 {% block title %}Добавить выработку{% endblock %}
 {% block content %}
-<p><a href="{% url 'journal_list' %}">← Журнал</a></p>
+<p><a href="{% if next_url %}{{ next_url }}{% else %}{% url 'journal_list' %}{% endif %}">← {% if next_url %}Назад{% else %}Журнал{% endif %}</a></p>
 <h1>Добавить выработку</h1>
 <p class="muted">Запись, внесённая вами, считается подтверждённой сразу.</p>
 
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+{% if scope_note %}<p class="notice" role="note">Показаны операции: <strong>{{ scope_note }}</strong>. <a href="{% url 'journal_add' %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}">Показать все</a></p>{% endif %}
 <form method="post" id="add-form">
   {% csrf_token %}
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  {% if scope.item %}<input type="hidden" name="item" value="{{ scope.item }}">{% elif scope.order %}<input type="hidden" name="order" value="{{ scope.order }}">{% endif %}
   <label for="seamstress">Швея</label>
   <select id="seamstress" name="seamstress" required>
     <option value="">Выберите</option>
@@ -50,6 +53,7 @@
     </div>
   {% endif %}
   <button class="btn" type="submit">Сохранить</button>
+  {% if next_url %}<a href="{{ next_url }}">Отмена</a>{% endif %}
 </form>
 
 <script>

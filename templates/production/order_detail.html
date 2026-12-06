@@ -25,6 +25,22 @@
   {% endif %}
 </header>
 
+{# ---- Сводка: состояние заказа без захода в изделия ---- #}
+<section class="order-summary card-block" aria-label="Сводка заказа">
+  <div class="os-progress">
+    <div class="os-percent">{{ overall_percent }}%</div>
+    <div class="os-label">выполнено по всем изделиям</div>
+    <div class="progress-bar progress-bar-lg" aria-hidden="true"><i style="width: {{ overall_percent }}%"></i></div>
+  </div>
+  <div class="os-facts">
+    <div class="os-fact os-deadline os-{{ deadline.state }}"><b>{{ deadline.text }}</b>{% if deadline.date %}<span>срок {{ deadline.date }}</span>{% endif %}</div>
+    <div class="os-fact"><b>{{ items_count }}</b><span>изделий</span></div>
+    {% if show_prices %}<div class="os-fact"><b>{{ total|floatformat:"2g" }} ₽</b><span>сумма заказа</span></div>{% endif %}
+    <a class="os-fact os-pending" href="{% url 'pending_list' %}"><b>{{ pending_count }}</b><span>на подтверждении</span></a>
+  </div>
+  {% if can_add_entry %}<div><a class="btn" href="{% url 'journal_add' %}?order={{ order.pk }}&amp;next={{ return_url|urlencode }}">+ Добавить выработку</a></div>{% endif %}
+</section>
+
 <nav class="tabs" aria-label="Разделы заказа">
   <a href="?tab=params" {% if tab == "params" %}class="active" aria-current="page"{% endif %}>
     Параметры
@@ -110,6 +126,7 @@
         <span class="item-card-sum">{{ row.sum|floatformat:"2g" }} ₽</span>
       {% endif %}
     </div>
+    {% if row.bn %}<div class="bn-line">Больше всего осталось: «{{ row.bn.op.name }}», {{ row.bn.remaining }} шт.</div>{% endif %}
   </a>
   {% endfor %}
 </div>
@@ -132,6 +149,7 @@
         <td>
           {% if row.item.number %}<span class="muted">{{ row.item.number }}</span> {% endif %}
           <a href="{% url 'item_detail' order.pk row.item.pk %}"><strong>{{ row.item.name }}</strong></a>
+          {% if row.bn %}<div class="bn-line">Больше всего осталось: «{{ row.bn.op.name }}», {{ row.bn.remaining }} шт.</div>{% endif %}
         </td>
         <td class="num nowrap">
           <span class="pct-cell">{{ row.percent }}%</span>
@@ -161,6 +179,28 @@
   <p><a class="btn small" href="{% url 'item_add' order.pk %}">+ Добавить первое изделие</a></p>
   {% endif %}
 </div>
+{% endif %}
+
+{% if bottlenecks %}
+{# ---- Узкие места: где сейчас больше всего недоделано, чтобы направить людей ---- #}
+<section class="bottlenecks card-block">
+  <h2>Узкие места</h2>
+  <p class="muted">Операции с наибольшим остатком по всем изделиям заказа. Нажмите на операцию, чтобы увидеть изделия.</p>
+  {% for g in bottlenecks %}
+  <details class="bn-group" {% if forloop.first %}open{% endif %}>
+    <summary><span class="bn-name">{{ g.name }}</span><span class="bn-count"><b>{{ g.remaining }}</b> шт. · изделий: {{ g.items_count }}</span></summary>
+    <ul class="bn-items">
+      {% for r in g.items %}
+      <li>
+        <a href="{% url 'item_detail' order.pk r.item.pk %}">{% if r.item.number %}{{ r.item.number }} {% endif %}{{ r.item.name }}</a>
+        <span class="bn-rem">{{ r.remaining }} шт.</span>
+        {% if can_add_entry %}<a class="bn-add" href="{% url 'journal_add' %}?op={{ r.op.pk }}&amp;next={{ return_url|urlencode }}">+ выработка</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endfor %}
+</section>
 {% endif %}
 
 <p class="muted page-note">Нажмите на изделие, чтобы открыть техкарту, изменить цену и количество, посмотреть прогресс по операциям.</p>
