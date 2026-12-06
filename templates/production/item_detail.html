@@ -105,7 +105,7 @@
 
 <section class="techcard-section item-tech-workspace" data-view="full">
   <div class="item-tech-heading">
-    <div><span class="workspace-kicker">Производство</span><h2>Техкарта и операции</h2><p>{{ progress|length }} операций · {{ item.qty }} изделий</p></div>
+    <div><span class="workspace-kicker">Производство</span><h2>Тех. карта и операции</h2><p>{{ progress|length }} операций · {{ item.qty }} изделий</p></div>
     <div class="item-tech-tools">
       {% if can_add_entry %}<a class="btn item-add-work-btn" href="{% url 'journal_add' %}?item={{ item.pk }}&amp;next={{ return_url|urlencode }}">+ Внести выработку</a>{% endif %}
       <span class="view-switch" role="group" aria-label="Вид техкарты">
@@ -152,7 +152,7 @@
   </div>
 
   <div class="op-table-wrap scroll">
-    <table class="t item-operations-table">
+    <table class="t">
       <thead><tr><th>№</th><th>Операция</th><th class="num col-detail">Расценка</th><th class="num col-detail">Сделано</th><th class="num col-detail">На проверке</th><th class="num">Осталось</th><th></th></tr></thead>
       <tbody>
         {% for p in progress %}
