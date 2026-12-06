@@ -62,7 +62,7 @@ def order_homeworkers(request, order_pk):
                 for op in ops:
                     if mode == HomeworkRateMode.PACKAGE and str(op.pk) not in selected:
                         continue
-                    rate = _money(request.POST.get(f"rate_{op.pk}", op.rate), "Расценка")
+                    raw_rate = request.POST.get(f"rate_{op.pk}", "").strip() or str(op.rate)\n                    rate = _money(raw_rate, "Расценка")
                     if mode == HomeworkRateMode.TECHCARD:
                         rate = op.rate
                     HomeworkContractOperation.objects.create(contract=contract, item_operation=op, operation_name=op.name, rate=rate)
