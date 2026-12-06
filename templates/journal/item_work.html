@@ -1,0 +1,111 @@
+{% extends "app_base.html" %}
+{% block title %}Выработка · {{ item.name }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<nav class="breadcrumb" aria-label="Навигация">
+  <a href="{% url 'order_list' %}">Заказы</a><span class="bc-sep">/</span>
+  <a href="{% url 'order_detail' order.pk %}?tab=items">{{ order.title }}</a><span class="bc-sep">/</span>
+  <a href="{{ back_url }}">{{ item.name }}</a><span class="bc-sep">/</span><span>Выработка</span>
+</nav>
+
+<header class="item-workspace-header">
+  <div class="item-workspace-heading">
+    <div class="item-workspace-titleline"><h1>Выработка по изделию</h1></div>
+    <p class="item-workspace-order">{{ order.title }} · {% if item.number %}{{ item.number }} · {% endif %}{{ item.name }} · {{ item.qty }} шт.</p>
+  </div>
+  <a class="item-back-link" href="{{ back_url }}">← К техкарте</a>
+</header>
+
+<section class="techcard-section card-block">
+  <div class="item-tech-heading">
+    <div><span class="workspace-kicker">Учёт производства</span><h2>Выработка по операциям</h2><p>Нажмите на количество в столбце «Не одобренная выработка», чтобы посмотреть записи и одобрить их.</p></div>
+  </div>
+  <div class="item-table-wrap scroll">
+    <table class="t items-table work-approval-table">
+      <thead><tr><th>№</th><th>Операция</th><th class="num">Цена</th><th class="num">Не одобренная выработка</th><th class="num">Одобренная</th><th class="num">Общая</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td>{{ row.op.seq }}</td>
+          <td><strong>{{ row.op.name }}</strong></td>
+          <td class="num nowrap">{{ row.op.rate|floatformat:"2g" }} ₽</td>
+          <td class="num">
+            {% if row.pending %}
+              <button type="button" class="work-pending-link" data-open-dialog="pending-{{ row.op.pk }}" aria-label="Посмотреть не одобренную выработку по операции {{ row.op.name }}">{{ row.pending }}</button>
+            {% else %}<span class="muted">0</span>{% endif %}
+          </td>
+          <td class="num">{{ row.confirmed }}</td>
+          <td class="num"><strong>{{ row.total }}</strong></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="muted">В техкарте пока нет операций.</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><td colspan="3"><strong>Итого по изделию</strong></td><td class="num"><strong>{{ pending_total }}</strong></td><td class="num"><strong>{{ confirmed_total }}</strong></td><td class="num"><strong>{{ all_total }}</strong></td></tr></tfoot>
+    </table>
+  </div>
+</section>
+
+{% for row in rows %}
+{% if row.pending %}
+<dialog class="work-approval-dialog" id="pending-{{ row.op.pk }}" aria-labelledby="dialog-title-{{ row.op.pk }}">
+  <div class="work-approval-dialog-head">
+    <div><span class="workspace-kicker">Проверка выработки</span><h2 id="dialog-title-{{ row.op.pk }}">{{ row.op.seq }}. {{ row.op.name }}</h2></div>
+    <button type="button" class="work-dialog-close" data-close-dialog aria-label="Закрыть">×</button>
+  </div>
+  <p class="muted">Не одобрено: <strong>{{ row.pending }} шт.</strong> · Цена: {{ row.op.rate|floatformat:"2g" }} ₽/шт.</p>
+  <div class="work-entry-list">
+    {% for entry in row.pending_entries %}
+    <article class="work-entry-review">
+      <div class="work-entry-review-main">
+        <strong>{{ entry.seamstress.full_name }}</strong>
+        <span>{{ entry.qty }} шт. · {{ entry.entry_date|date:"d.m.Y" }}</span>
+        <small>{{ entry.brigade.name }} · {{ entry.amount|floatformat:"2g" }} ₽</small>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="entry_id" value="{{ entry.pk }}">
+        <button class="btn small" type="submit">Одобрить</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="work-dialog-footer"><button type="button" class="btn small secondary" data-close-dialog>Закрыть</button></div>
+</dialog>
+{% endif %}
+{% endfor %}
+
+<style>
+.work-approval-table th,.work-approval-table td{vertical-align:middle}
+.work-pending-link{border:0;background:transparent;color:var(--primary,#2563eb);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:5px 8px;border-radius:6px}
+.work-pending-link:hover{background:rgba(37,99,235,.08)}
+.work-approval-dialog{width:min(620px,calc(100% - 28px));max-height:85vh;border:1px solid var(--border,#ddd);border-radius:16px;padding:22px;background:var(--surface,#fff);color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.22)}
+.work-approval-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(2px)}
+.work-approval-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.work-approval-dialog-head h2{margin:4px 0 0}
+.work-dialog-close{border:0;background:transparent;font-size:28px;line-height:1;cursor:pointer;color:inherit}
+.work-entry-list{display:grid;gap:10px;margin-top:18px}
+.work-entry-review{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px;border:1px solid var(--border,#ddd);border-radius:10px}
+.work-entry-review-main{display:grid;gap:3px}
+.work-entry-review-main span{font-weight:600}
+.work-entry-review-main small{color:var(--muted,#777)}
+.work-dialog-footer{display:flex;justify-content:flex-end;margin-top:18px}
+@media(max-width:600px){.work-approval-dialog{padding:16px}.work-entry-review{align-items:flex-start;flex-direction:column}.work-entry-review form,.work-entry-review .btn{width:100%}}
+</style>
+<script>
+(function(){
+  document.querySelectorAll('[data-open-dialog]').forEach(function(button){
+    button.addEventListener('click',function(){
+      var dialog=document.getElementById(button.dataset.openDialog);
+      if(dialog && dialog.showModal) dialog.showModal();
+    });
+  });
+  document.querySelectorAll('[data-close-dialog]').forEach(function(button){
+    button.addEventListener('click',function(){var dialog=button.closest('dialog');if(dialog)dialog.close();});
+  });
+  document.querySelectorAll('.work-approval-dialog').forEach(function(dialog){
+    dialog.addEventListener('click',function(event){if(event.target===dialog)dialog.close();});
+  });
+})();
+</script>
+{% endblock %}

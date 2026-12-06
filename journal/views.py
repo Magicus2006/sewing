@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
@@ -318,3 +319,64 @@ def entry_detail(request, pk):
             "needs_reason": is_manager,
         },
     )
+
+
+# ---------------------------------------------------------------- выработка изделия: сводная таблица и одобрение записей
+
+@staff_required
+@require_http_methods(["GET", "POST"])
+def item_work(request, order_pk, item_pk):
+    """Таблица выработки по операциям изделия; одобрение каждой записи отдельно."""
+    from production.scope import visible_orders
+
+    order = get_object_or_404(visible_orders(request.user).select_related("client", "workshop"), pk=order_pk)
+    item = get_object_or_404(OrderItem.objects.prefetch_related("operations"), pk=item_pk, order=order)
+
+    if request.method == "POST":
+        entry_id = request.POST.get("entry_id", "")
+        entry = manageable_entries(request.user).filter(
+            pk=entry_id, item_operation__item=item, status=EntryStatus.PENDING
+        ).first()
+        if entry is None:
+            messages.error(request, "Запись не найдена или у вас нет прав на её одобрение.")
+        else:
+            count = services.confirm_entries(request.user, [entry.pk])
+            if count:
+                messages.success(request, f"Выработка {entry.qty} шт. от {entry.seamstress.full_name} одобрена.")
+            else:
+                messages.error(request, "Запись нельзя одобрить: возможно, расчётный период закрыт.")
+        return redirect("item_work", order_pk=order.pk, item_pk=item.pk)
+
+    rows = []
+    pending_total = confirmed_total = 0
+    for op in item.operations.order_by("seq"):
+        scoped_entries = manageable_entries(request.user).filter(item_operation=op).exclude(status=EntryStatus.CANCELLED)
+        by_status = {
+            r["status"]: r["total"] or 0
+            for r in scoped_entries.values("status").annotate(total=Sum("qty"))
+        }
+        pending = by_status.get(EntryStatus.PENDING, 0)
+        confirmed = by_status.get(EntryStatus.CONFIRMED, 0)
+        pending_entries = list(
+            scoped_entries.filter(status=EntryStatus.PENDING)
+            .select_related("seamstress", "brigade").order_by("entry_date", "id")
+        )
+        pending_total += pending
+        confirmed_total += confirmed
+        rows.append({
+            "op": op,
+            "pending": pending,
+            "confirmed": confirmed,
+            "total": pending + confirmed,
+            "pending_entries": pending_entries,
+        })
+
+    return render(request, "journal/item_work.html", {
+        "order": order,
+        "item": item,
+        "rows": rows,
+        "pending_total": pending_total,
+        "confirmed_total": confirmed_total,
+        "all_total": pending_total + confirmed_total,
+        "back_url": reverse("item_detail", args=[order.pk, item.pk]),
+    })
