@@ -1919,3 +1919,23 @@ tr.row-hot td { background: #FFF6E0; }
     justify-content: center;
   }
 }
+
+
+/* ---------- Homeworkers: operation selection ---------- */
+.home-operations-field { min-width:0; }
+.home-item-ops { width:100%; max-width:48rem; margin:.45rem 0 0; border:1px solid var(--seam); border-radius:var(--radius); overflow:hidden; background:var(--surface); }
+.home-item-ops[hidden], .home-rates[hidden] { display:none !important; }
+.home-op-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:.75rem; min-height:2.8rem; padding:.45rem .75rem; border-bottom:1px solid var(--seam); }
+.home-op-row:last-child { border-bottom:0; }
+.home-op-choice { display:flex; align-items:center; justify-content:flex-start; gap:.65rem; min-width:0; margin:0; font-weight:500; cursor:pointer; }
+.home-op-choice span { min-width:0; overflow-wrap:anywhere; }
+.home-op-choice .home-op-check { display:block; flex:0 0 1.1rem; width:1.1rem; height:1.1rem; min-height:0; margin:0; accent-color:var(--thread); }
+.home-op-rate { white-space:nowrap; font-size:.88rem; }
+.home-custom-rate { width:7.5rem !important; min-height:2.25rem !important; padding:.3rem .5rem !important; }
+@media(max-width:520px) {
+  .home-item-ops { max-width:none; }
+  .home-op-row { grid-template-columns:minmax(0,1fr) auto; gap:.45rem .65rem; padding:.55rem .65rem; }
+  .home-op-rate { grid-column:2; grid-row:1; }
+  .home-rates { grid-column:1/-1; }
+  .home-custom-rate { width:100% !important; }
+}
