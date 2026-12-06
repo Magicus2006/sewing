@@ -318,3 +318,53 @@ def entry_detail(request, pk):
             "needs_reason": is_manager,
         },
     )
+
+
+# ---------------------------------------------------------------- выработка изделия: сводная таблица и одобрение записей
+
+@staff_required
+@require_http_methods(["GET", "POST"])
+def item_work(request, order_pk, item_pk):
+    """Таблица выработки по операциям изделия; одобрение каждой записи отдельно."""
+    from production.scope import visible_orders
+
+    order = get_object_or_404(visible_orders(request.user).select_related("client", "workshop"), pk=order_pk)
+    item = get_object_or_404(OrderItem.objects.prefetch_related("operations"), pk=item_pk, order=order)
+
+    if request.method == "POST":
+        entry_id = request.POST.get("entry_id", "")
+        entry = manageable_entries(request.user).filter(
+            pk=entry_id, item_operation__item=item, status=EntryStatus.PENDING
+        ).first()
+        if entry is None:
+            messages.error(request, "Запись не найдена или у вас нет прав на её одобрение.")
+        else:
+            count = services.confirm_entries(request.user, [entry.pk])
+            if count:
+                messages.success(request, f"Выработка {entry.qty} шт. от {entry.seamstress.full_name} одобрена.")
+            else:
+                messages.error(request, "Запись нельзя одобрить: возможно, расчётный период закрыт.")
+        return redirect("item_work", order_pk=order.pk, item_pk=item.pk)
+
+    rows = []
+    for op in item.operations.order_by("seq"):
+        totals = services.operation_totals(op)
+        pending_entries = list(
+            manageable_entries(request.user).filter(
+                item_operation=op, status=EntryStatus.PENDING
+            ).select_related("seamstress", "brigade").order_by("entry_date", "id")
+        )
+        rows.append({
+            "op": op,
+            "pending": totals["pending"],
+            "confirmed": totals["confirmed"],
+            "total": totals["pending"] + totals["confirmed"],
+            "pending_entries": pending_entries,
+        })
+
+    return render(request, "journal/item_work.html", {
+        "order": order,
+        "item": item,
+        "rows": rows,
+        "back_url": reverse("item_detail", args=[order.pk, item.pk]),
+    })
