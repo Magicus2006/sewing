@@ -143,7 +143,7 @@
         {% if show_prices %}<td class="num nowrap">{{ row.item.customer_price|floatformat:"2g" }} ₽</td>{% endif %}
         <td class="num">{{ row.item.qty }}</td>
         {% if show_prices %}<td class="num nowrap">{{ row.sum|floatformat:"2g" }} ₽</td>{% endif %}
-        {% if can_add_entry %}<td class="num nowrap order-item-action-cell">{% if row.bn %}<a class="btn small order-item-work-btn" href="{% url 'journal_add' %}?op={{ row.bn.op.pk }}&amp;next={{ return_url|urlencode }}">Выработка</a>{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
+        {% if can_add_entry %}<td class="num nowrap order-item-action-cell">{% if row.bn %}<a class="btn small order-item-work-btn" href="{% url 'item_work' order.pk row.item.pk %}">Выработка</a>{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>
