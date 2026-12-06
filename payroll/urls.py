@@ -1,8 +1,10 @@
 from django.urls import path
 
 from . import views
+from .homeworkers import order_homeworkers
 
 urlpatterns = [
+    path("orders/<int:order_pk>/homeworkers/", order_homeworkers, name="order_homeworkers"),
     path("payroll/", views.statement, name="payroll_statement"),
     path("payroll/export/", views.statement_export, name="payroll_export"),
     path("payroll/print/", views.statement_print, name="payroll_print"),
