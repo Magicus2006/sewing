@@ -52,7 +52,6 @@
   <div class="item-work-alert">
     <span class="item-work-alert-icon">!</span>
     <div><strong>Больше всего работы осталось на операции</strong><span>«{{ bottleneck.op.name }}» — {{ bottleneck.remaining }} шт.</span></div>
-    {% if can_add_entry %}<a href="{% url 'journal_add' %}?op={{ bottleneck.op.pk }}&amp;next={{ return_url|urlencode }}">Внести выработку</a>{% endif %}
   </div>
   {% else %}
   {% if progress %}<div class="item-work-complete">Все операции по изделию закрыты.</div>{% endif %}
@@ -107,7 +106,6 @@
   <div class="item-tech-heading">
     <div><span class="workspace-kicker">Производство</span><h2>Тех. карта и операции</h2><p>{{ progress|length }} операций · {{ item.qty }} изделий</p></div>
     <div class="item-tech-tools">
-      {% if can_add_entry %}<a class="btn item-add-work-btn" href="{% url 'journal_add' %}?item={{ item.pk }}&amp;next={{ return_url|urlencode }}">+ Внести выработку</a>{% endif %}
       <span class="view-switch" role="group" aria-label="Вид техкарты">
         <button type="button" data-set-view="overview" aria-pressed="false">Кратко</button>
         <button type="button" data-set-view="full" aria-pressed="true">Подробно</button>
@@ -123,7 +121,6 @@
   {% if next_operation %}
   <div class="item-next-operation">
     <div><span class="workspace-kicker">Следующая незакрытая операция</span><strong>{{ next_operation.op.seq }}. {{ next_operation.op.name }}</strong><small>Осталось {{ next_operation.remaining }} шт.</small></div>
-    {% if can_add_entry %}<a class="btn" href="{% url 'journal_add' %}?op={{ next_operation.op.pk }}&amp;next={{ return_url|urlencode }}">Внести выработку</a>{% endif %}
   </div>
   {% endif %}
 
