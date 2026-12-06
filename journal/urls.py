@@ -10,4 +10,5 @@ urlpatterns = [
     path("journal/add/", views.journal_add, name="journal_add"),
     path("journal/pending/", views.pending_list, name="pending_list"),
     path("journal/entry/<int:pk>/", views.entry_detail, name="entry_detail"),
+    path("orders/<int:order_pk>/items/<int:item_pk>/work/", views.item_work, name="item_work"),
 ]
