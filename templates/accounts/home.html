@@ -31,6 +31,14 @@
     </a>
   </section>
 
+  {% if reminders %}
+  <section class="dashboard-reminders" aria-label="Напоминания">
+    {% for reminder in reminders %}
+      <a href="{{ reminder.url }}">{{ reminder.text }} <span aria-hidden="true">→</span></a>
+    {% endfor %}
+  </section>
+  {% endif %}
+
   <section class="dashboard-section">
     <div class="dashboard-section-heading">
       <div>
