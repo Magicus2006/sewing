@@ -202,14 +202,25 @@ def journal_add(request):
     for m in SeamstressBrigade.objects.filter(brigade__in=brigades, is_active=True):
         memberships.setdefault(m.seamstress_id, []).append(m.brigade_id)
     workshop_ids = {b.workshop_id for b in brigades}
+    # Для формы доступны все заказы видимых цехов, кроме уже отгруженных.
+    # active_orders_for_workshops здесь использовать нельзя: он исключает DONE,
+    # из-за чего переданная из карточки изделия операция терялась ещё до POST.
     ops = (
-        ItemOperation.objects.filter(item__order__in=active_orders_for_workshops(workshop_ids))
+        ItemOperation.objects.filter(item__order__workshop_id__in=workshop_ids)
+        .exclude(item__order__status="shipped")
         .select_related("item__order__client")
         .order_by("item__order__title", "item__name", "seq")
     )
+    # При отправке формы сохраняем исходный контекст URL как резерв:
+    # это защищает выбор операции, даже если браузер/клиент не отправил hidden input.
     source = request.POST if request.method == "POST" else request.GET
+    query_op = request.GET.get("op", "")
+    submitted_op = request.POST.get("op", "") if request.method == "POST" else ""
+    operation_id = submitted_op if submitted_op.isdigit() else query_op
     scope = {k: (source.get(k, "") if source.get(k, "").isdigit() else "") for k in ("op", "item", "order")}
-    next_url = _safe_next(request, source.get("next"))
+    if operation_id.isdigit():
+        scope["op"] = operation_id
+    next_url = _safe_next(request, source.get("next") or request.GET.get("next"))
     preselect = ""
     shown = list(ops)
     scope_note = ""
@@ -235,6 +246,8 @@ def journal_add(request):
     overrun = None
     if request.method == "POST":
         form = {k: request.POST.get(k, "") for k in form}
+        if not form["op"] and operation_id.isdigit():
+            form["op"] = operation_id
         try:
             seamstress = next((s for s in seamstresses if str(s.pk) == form["seamstress"]), None)
             brigade = next((b for b in brigades if str(b.pk) == form["brigade"]), None)
