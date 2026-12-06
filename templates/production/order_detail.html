@@ -26,6 +26,14 @@
   {% endif %}
 </header>
 
+
+
+<nav class="tabs order-workspace-tabs" aria-label="Разделы заказа">
+  <a href="?tab=params" {% if tab == "params" %}class="active" aria-current="page"{% endif %}>Параметры</a>
+  <a href="?tab=items" {% if tab == "items" %}class="active" aria-current="page"{% endif %}>Изделия <span class="tab-count">{{ items_count }}</span></a>
+</nav>
+
+{% if tab == "params" %}
 <section class="order-workspace-overview" aria-label="Состояние заказа">
   <div class="order-workspace-progress">
     <div class="order-workspace-progress-head">
@@ -56,12 +64,6 @@
   {% endif %}
 </section>
 
-<nav class="tabs order-workspace-tabs" aria-label="Разделы заказа">
-  <a href="?tab=params" {% if tab == "params" %}class="active" aria-current="page"{% endif %}>Параметры</a>
-  <a href="?tab=items" {% if tab == "items" %}class="active" aria-current="page"{% endif %}>Изделия <span class="tab-count">{{ items_count }}</span></a>
-</nav>
-
-{% if tab == "params" %}
 <section class="order-settings-layout">
   <div class="order-settings-main card-block">
     <div class="workspace-section-heading">
