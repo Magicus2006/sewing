@@ -108,6 +108,12 @@
   var brigadeName='';
   var csrf=(document.querySelector('[name=csrfmiddlewaretoken]')||{}).value||'';
 
+  function selectOnlyOption(select){
+    var available=Array.prototype.filter.call(select.options,function(option){
+      return option.value && !option.disabled && !option.hidden;
+    });
+    if(available.length===1) select.value=available[0].value;
+  }
   function filterSeamstresses(){
     var brigadeId=brigade.value;
     Array.prototype.forEach.call(seamstress.options,function(option){
@@ -120,8 +126,10 @@
     seamstress.disabled=!brigadeId;
     addSeamstress.disabled=!brigadeId;
     if(!brigadeId) seamstress.value='';
+    else selectOnlyOption(seamstress);
   }
   brigade.addEventListener('change',filterSeamstresses);
+  selectOnlyOption(brigade);
   filterSeamstresses();
 
   function openCreate(kind){
@@ -157,6 +165,7 @@
         seamstress.value='';filterSeamstresses();
       }else{
         var option=document.createElement('option');option.value=result.id;option.textContent=result.label;option.dataset.brigades=String(result.brigade);option.selected=true;seamstress.appendChild(option);
+        selectOnlyOption(seamstress);
       }
       dialog.close();
     }catch(err){error.textContent=err.message;error.hidden=false;}
@@ -176,7 +185,9 @@
         o.hidden = !ok; o.disabled = !ok;
       });
       if (ids && b.value && ids.indexOf(b.value) === -1) b.value = '';
-      if (ids && ids.length === 1 && !b.value) b.value = ids[0];
+      var available = Array.prototype.filter.call(b.options, function(o){return o.value && !o.disabled && !o.hidden;});
+      if (available.length === 1) b.value = available[0].value;
+      b.dispatchEvent(new Event('change'));
     }
     s.addEventListener('change', filter); filter();
   })();
