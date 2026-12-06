@@ -147,7 +147,7 @@
       </tr>
       {% endfor %}
     </tbody>
-    <tfoot><tr><td><strong>Итого</strong></td><td></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}</tr></tfoot>
+    <tfoot><tr><td><strong>Итого</strong></td><td></td>{% if show_prices %}<td></td>{% endif %}<td class="num"><strong>{{ qty_total }}</strong></td>{% if show_prices %}<td class="num nowrap"><strong>{{ total|floatformat:"2g" }} ₽</strong></td>{% endif %}{% if can_add_entry %}<td></td>{% endif %}</tr></tfoot>
   </table>
 </div>
 {% else %}
