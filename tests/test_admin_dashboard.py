@@ -105,5 +105,5 @@ def test_order_list_renders_compact_progress_and_deadline(client, users, admin_o
 
     assert response.status_code == 200
     assert "Выполнено" in html
-    assert "Просрочено на 2 дн." in html
+    assert "просрочено на 2 дн." in html
     assert "0%" in html
