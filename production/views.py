@@ -207,8 +207,18 @@ def item_detail(request, order_pk, item_pk):
                 messages.success(request, "Изменения сохранены." if revision else "Изменений нет.")
                 return redirect("item_detail", order_pk=order.pk, item_pk=item.pk)
     progress = item_progress(item)
+    active_operations = [p for p in progress if p["remaining"] > 0]
+    progress_summary = {
+        "confirmed": sum(p["confirmed"] for p in progress),
+        "pending": sum(p["pending"] for p in progress),
+        "remaining": sum(max(0, p["remaining"]) for p in progress),
+        "completed_operations": sum(1 for p in progress if p["remaining"] <= 0),
+        "operations_count": len(progress),
+    }
+    next_operation = active_operations[0] if active_operations else None
     return render(request, "production/item_detail.html", {
         "order": order, "item": item, "progress": progress, "percent": item_percent(item, progress),
+        "progress_summary": progress_summary, "next_operation": next_operation,
         "show_prices": show_prices, "can_edit": can_edit, "total": item.customer_price * item.qty if show_prices else None,
         "rates_total": sum((p["op"].rate for p in progress), Decimal("0")),
         "revisions_count": item.revisions.count(), "form_values": form_values, "form_errors": form_errors,
