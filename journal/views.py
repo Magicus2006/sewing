@@ -6,14 +6,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Sum
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
-from org.models import Brigade, Seamstress, SeamstressBrigade
+from org.models import Brigade, Seamstress, SeamstressBrigade, Workshop
 from org.scope import visible_brigades, visible_seamstresses, visible_workshops
 from production.models import ItemOperation, Order, OrderItem
 
@@ -260,6 +260,45 @@ def journal_add(request):
          "form": form, "error": error, "overrun": overrun, "can_force": user.role in ("admin", "chief"),
          "scope": scope, "scope_note": scope_note, "next_url": next_url},
     )
+
+
+@staff_required
+@require_http_methods(["POST"])
+def quick_create_work_reference(request, kind):
+    """Создание бригады или швеи прямо из формы добавления выработки."""
+    user = request.user
+    name = (request.POST.get("name") or "").strip()
+    if not name:
+        return JsonResponse({"error": "Укажите название или ФИО."}, status=400)
+
+    if kind == "brigade":
+        workshop_id = request.POST.get("workshop", "")
+        workshop = visible_workshops(user).filter(pk=workshop_id, is_active=True).first()
+        if workshop is None:
+            return JsonResponse({"error": "Выберите цех."}, status=400)
+        brigade, created = Brigade.objects.get_or_create(
+            workshop=workshop, name=name, defaults={"is_active": True}
+        )
+        if not brigade.is_active:
+            return JsonResponse({"error": "Эта бригада неактивна."}, status=400)
+        return JsonResponse({"id": brigade.pk, "label": brigade.name, "created": created})
+
+    if kind == "seamstress":
+        brigade_id = request.POST.get("brigade", "")
+        brigade = visible_brigades(user).filter(pk=brigade_id, is_active=True).first()
+        if brigade is None:
+            return JsonResponse({"error": "Сначала выберите бригаду."}, status=400)
+        seamstress, created = Seamstress.objects.get_or_create(
+            full_name=name, defaults={"is_active": True}
+        )
+        if not seamstress.is_active:
+            return JsonResponse({"error": "Эта швея неактивна."}, status=400)
+        SeamstressBrigade.objects.get_or_create(
+            seamstress=seamstress, brigade=brigade, defaults={"is_active": True}
+        )
+        return JsonResponse({"id": seamstress.pk, "label": seamstress.full_name, "brigade": brigade.pk, "created": created})
+
+    return JsonResponse({"error": "Неизвестный тип справочника."}, status=404)
 
 
 @staff_required
