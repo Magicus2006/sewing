@@ -41,7 +41,7 @@
         <tr><td colspan="6" class="muted">В техкарте пока нет операций.</td></tr>
         {% endfor %}
       </tbody>
-      <tfoot><tr><td colspan="3"><strong>Итого по изделию</strong></td><td class="num"><strong>{% for row in rows %}{{ row.pending }}{% if not forloop.last %}+{% endif %}{% endfor %}</strong></td><td class="num"><strong>{% for row in rows %}{{ row.confirmed }}{% if not forloop.last %}+{% endif %}{% endfor %}</strong></td><td class="num"><strong>{% for row in rows %}{{ row.total }}{% if not forloop.last %}+{% endif %}{% endfor %}</strong></td></tr></tfoot>
+      <tfoot><tr><td colspan="3"><strong>Итого по изделию</strong></td><td class="num"><strong>{{ pending_total }}</strong></td><td class="num"><strong>{{ confirmed_total }}</strong></td><td class="num"><strong>{{ all_total }}</strong></td></tr></tfoot>
     </table>
   </div>
 </section>
