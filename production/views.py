@@ -41,14 +41,24 @@ def order_total_expr():
 @staff_required
 def order_list(request):
     status = request.GET.get("status", "")
+    deadline_filter = request.GET.get("deadline", "")
     orders = visible_orders(request.user).select_related("client", "workshop").annotate(total=order_total_expr())
     if status in OrderStatus.values:
         orders = orders.filter(status=status)
+    if request.user.role == "admin":
+        today = timezone.localdate()
+        active_statuses = (OrderStatus.NEW, OrderStatus.IN_PROGRESS)
+        if deadline_filter == "overdue":
+            orders = orders.filter(status__in=active_statuses, due_date__lt=today)
+        elif deadline_filter == "soon":
+            orders = orders.filter(status__in=active_statuses, due_date__gte=today, due_date__lte=today + timezone.timedelta(days=3))
+        elif deadline_filter == "attention":
+            orders = orders.filter(status__in=active_statuses, due_date__lte=today + timezone.timedelta(days=3))
     orders = list(orders)
     show_prices = request.user.role == "admin"  # цены заказчика видит только администратор
     grand_total = sum((o.total for o in orders if o.total is not None), Decimal("0")) if show_prices else None
     return render(request, "production/order_list.html", {
-        "orders": orders, "status": status, "statuses": OrderStatus.choices,
+        "orders": orders, "status": status, "statuses": OrderStatus.choices, "deadline_filter": deadline_filter,
         "show_prices": show_prices, "grand_total": grand_total,
     })
 
