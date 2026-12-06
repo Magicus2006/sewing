@@ -1884,3 +1884,37 @@ tr.row-hot td { background: #FFF6E0; }
 
 .item-tech-workspace[data-view="full"] .op-remaining { display:flex; }
 .item-tech-workspace[data-view="overview"] .op-remaining { display:flex; }
+
+
+/* Order items: compact actions */
+.order-items-toolbar {
+  align-items: center;
+}
+.order-items-toolbar > .order-add-item-btn {
+  flex: 0 0 auto;
+  min-height: 2.35rem;
+  padding: .4rem .85rem;
+  font-size: .9rem;
+  white-space: nowrap;
+}
+.order-item-action-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+.order-item-work-btn {
+  min-height: 2.25rem;
+  padding: .35rem .75rem;
+  font-size: .875rem;
+  line-height: 1.2;
+}
+@media (max-width: 899px) {
+  .order-items-toolbar {
+    flex-direction: row;
+    align-items: center;
+  }
+  .order-items-toolbar > .order-add-item-btn {
+    width: auto;
+    min-height: 2.35rem;
+    justify-content: center;
+  }
+}
