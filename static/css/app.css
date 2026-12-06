@@ -1939,3 +1939,25 @@ tr.row-hot td { background: #FFF6E0; }
   .home-rates { grid-column:1/-1; }
   .home-custom-rate { width:100% !important; }
 }
+
+
+/* Homeworkers: operations in a clear three-column table */
+.home-item-ops { width:100%; max-width:58rem; margin:.5rem 0 0; border:1px solid var(--seam); border-radius:var(--radius); overflow-x:auto; background:var(--surface); }
+.home-item-ops[hidden], .home-rates[hidden] { display:none !important; }
+.home-ops-table { width:100%; min-width:19rem; border-collapse:collapse; }
+.home-ops-table th, .home-ops-table td { padding:.65rem .8rem; border-bottom:1px solid var(--seam); text-align:left; vertical-align:middle; }
+.home-ops-table thead th { background:var(--paper); color:var(--muted); font-size:.8rem; font-weight:650; }
+.home-ops-table tbody tr:last-child td { border-bottom:0; }
+.home-ops-check-col { width:5.5rem; text-align:center !important; }
+.home-ops-price-col { width:11rem; }
+.home-ops-table .home-op-check { display:block; width:1.15rem; height:1.15rem; min-height:0; margin:0 auto; accent-color:var(--thread); }
+.home-ops-name { font-weight:500; }
+.home-ops-price { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.home-custom-rate { width:8rem !important; min-height:2.35rem !important; padding:.35rem .55rem !important; }
+@media(max-width:520px) {
+  .home-item-ops { max-width:none; }
+  .home-ops-table th, .home-ops-table td { padding:.55rem .5rem; }
+  .home-ops-check-col { width:4.2rem; }
+  .home-ops-price-col { width:8rem; }
+  .home-custom-rate { width:7rem !important; }
+}
