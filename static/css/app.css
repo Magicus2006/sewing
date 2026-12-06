@@ -1588,3 +1588,8 @@ tr.row-hot td { background: #FFF6E0; }
 @media(prefers-reduced-motion:reduce) {
   .dashboard-metric { transition:none; }
 }
+
+
+.dashboard-reminders { display:flex; flex-wrap:wrap; gap:.5rem; }
+.dashboard-reminders a { display:inline-flex; align-items:center; gap:.5rem; padding:.65rem .85rem; border:1px solid #E5D6A9; border-radius:var(--radius); background:#FFF9E9; color:#75591C; font-size:.84rem; font-weight:600; text-decoration:none; }
+.dashboard-reminders a:hover { border-color:#C9A84F; }
