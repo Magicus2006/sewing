@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -51,7 +51,7 @@ def order_list(request):
         if deadline_filter == "overdue":
             orders = orders.filter(status__in=active_statuses, due_date__lt=today)
         elif deadline_filter == "soon":
-            orders = orders.filter(status__in=active_statuses, due_date__gte=today, due_date__lte=today + timezone.timedelta(days=3))
+            orders = orders.filter(status__in=active_statuses, due_date__gte=today, due_date__lte=today + timedelta(days=3))
         elif deadline_filter == "attention":
             orders = orders.filter(status__in=active_statuses, due_date__lte=today + timezone.timedelta(days=3))
     orders = list(orders)
