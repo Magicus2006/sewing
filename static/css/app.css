@@ -1967,3 +1967,9 @@ tr.row-hot td { background: #FFF6E0; }
 .home-ops-toolbar > label { margin:0; }
 .home-ops-bulk-actions { display:flex; gap:.45rem; flex-wrap:wrap; }
 .home-ops-bulk-actions .btn { width:auto; min-height:2.1rem; padding:.3rem .65rem; font-size:.82rem; }
+
+
+/* Homeworkers: editable agreed rates */
+.home-rate-edit-form { margin:.5rem 0 1rem; }
+.home-rate-edit-form .home-custom-rate { width:9rem !important; }
+.home-rate-edit-form .home-ops-table td { vertical-align:middle; }
