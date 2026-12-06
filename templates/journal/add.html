@@ -65,8 +65,9 @@
     <label for="reference-name" id="reference-name-label">Название</label>
     <input id="reference-name" name="name" required autocomplete="off">
     <div id="reference-workshop-wrap" hidden>
-      <label for="reference-workshop">Цех</label>
+      <div class="work-entry-label-row"><label for="reference-workshop">Цех</label>{% if user.is_admin_role %}<button type="button" class="work-inline-add" data-create-workshop>+ Добавить цех</button>{% endif %}</div>
       <select id="reference-workshop">
+        <option value="">Выберите цех</option>
         {% for w in workshops %}<option value="{{ w.pk }}">{{ w.name }}</option>{% endfor %}
       </select>
     </div>
@@ -103,6 +104,8 @@
   var nameInput=document.getElementById('reference-name'), title=document.getElementById('work-reference-title');
   var nameLabel=document.getElementById('reference-name-label'), workshopWrap=document.getElementById('reference-workshop-wrap');
   var error=document.getElementById('reference-error'), activeKind='';
+  var createWorkshop=document.querySelector('[data-create-workshop]'), workshopSelect=document.getElementById('reference-workshop');
+  var brigadeName='';
   var csrf=(document.querySelector('[name=csrfmiddlewaretoken]')||{}).value||'';
 
   function filterSeamstresses(){
@@ -132,17 +135,22 @@
     nameInput.focus();
   }
   addBrigade.addEventListener('click',function(){openCreate('brigade');});
+  if(createWorkshop)createWorkshop.addEventListener('click',function(){brigadeName=nameInput.value;activeKind='workshop';error.hidden=true;error.textContent='';title.textContent='Добавить цех';nameLabel.textContent='Название цеха';workshopWrap.hidden=true;nameInput.value='';nameInput.focus();});
   addSeamstress.addEventListener('click',function(){openCreate('seamstress');});
   document.querySelectorAll('[data-reference-close]').forEach(function(button){button.addEventListener('click',function(){dialog.close();});});
   refForm.addEventListener('submit',async function(event){
     event.preventDefault();
     var data=new URLSearchParams({name:nameInput.value.trim(),csrfmiddlewaretoken:csrf});
-    if(activeKind==='brigade')data.set('workshop',document.getElementById('reference-workshop').value);
-    else data.set('brigade',brigade.value);
+    if(activeKind==='brigade'){if(!workshopSelect.value){error.textContent='Выберите цех или сначала добавьте его.';error.hidden=false;return;}data.set('workshop',workshopSelect.value);}
+    else if(activeKind==='seamstress')data.set('brigade',brigade.value);
     try{
       var response=await fetch('/journal/quick-create/'+activeKind+'/',{method:'POST',headers:{'X-Requested-With':'XMLHttpRequest','Content-Type':'application/x-www-form-urlencoded'},body:data.toString()});
       var result=await response.json();
       if(!response.ok)throw new Error(result.error||'Не удалось добавить запись.');
+      if(activeKind==='workshop'){
+        var workshopOption=document.createElement('option');workshopOption.value=result.id;workshopOption.textContent=result.label;workshopOption.selected=true;workshopSelect.appendChild(workshopOption);
+        activeKind='brigade';title.textContent='Добавить бригаду';nameLabel.textContent='Название бригады';workshopWrap.hidden=false;nameInput.value=brigadeName;nameInput.focus();return;
+      }
       if(activeKind==='brigade'){
         var option=document.createElement('option');option.value=result.id;option.textContent=result.label;option.selected=true;brigade.appendChild(option);
         var sopt=document.createElement('option');sopt.value='';sopt.textContent='Выберите швею';sopt.disabled=true;sopt.selected=true;
