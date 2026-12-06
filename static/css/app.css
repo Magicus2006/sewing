@@ -1961,3 +1961,9 @@ tr.row-hot td { background: #FFF6E0; }
   .home-ops-price-col { width:8rem; }
   .home-custom-rate { width:7rem !important; }
 }
+
+
+.home-ops-toolbar { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+.home-ops-toolbar > label { margin:0; }
+.home-ops-bulk-actions { display:flex; gap:.45rem; flex-wrap:wrap; }
+.home-ops-bulk-actions .btn { width:auto; min-height:2.1rem; padding:.3rem .65rem; font-size:.82rem; }
