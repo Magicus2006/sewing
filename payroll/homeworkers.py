@@ -53,6 +53,9 @@ def order_homeworkers(request, order_pk):
                 )
                 selected = set(request.POST.getlist("operations"))
                 ops = list(item.operations.all())
+                if not ops:
+                    contract.delete()
+                    raise ValidationError("У изделия нет операций в техкарте.")
                 if mode == HomeworkRateMode.PACKAGE and not contract.package_name:
                     contract.delete()
                     raise ValidationError("Укажите название комплекса операций.")
@@ -71,8 +74,9 @@ def order_homeworkers(request, order_pk):
             elif action == "work":
                 contract = get_object_or_404(HomeworkContract, pk=request.POST.get("contract"), order=order, is_active=True)
                 qty = int(request.POST.get("quantity", "0"))
-                if qty <= 0 or qty > contract.item.qty:
-                    raise ValidationError("Количество должно быть от 1 до количества изделий в заказе.")
+                already = contract.work.exclude(status=HomeworkWork.Status.CANCELLED).aggregate(v=Sum("quantity"))["v"] or 0
+                if qty <= 0 or already + qty > contract.item.qty:
+                    raise ValidationError(f"Можно сдать не больше {contract.item.qty - already} изделий по этой договорённости.")
                 unit_rate = contract.package_rate if contract.mode == HomeworkRateMode.PACKAGE else sum((r.rate for r in contract.operations.all()), Decimal("0"))
                 amount = (unit_rate * qty).quantize(Decimal("0.01"))
                 HomeworkWork.objects.create(contract=contract, quantity=qty, amount=amount,
