@@ -184,3 +184,24 @@ def test_admin_form_has_comment(client, users, org):
     client.force_login(users["admin"])
     html = client.get(reverse("admin:production_order_add")).content.decode()
     assert 'name="comment"' in html
+
+
+def test_order_detail_workspace_prioritizes_progress_and_actions(client, users, two_items):
+    client.force_login(users["admin"])
+    html = client.get(reverse("order_detail", args=[two_items.pk])).content.decode()
+    assert 'class="order-workspace-overview"' in html
+    assert "Выполнение заказа" in html
+    assert "Срок сдачи" in html
+    assert "Выработка" in html and "на подтверждении" in html
+    assert "Параметры заказа" in html and "Изменить заказ" in html
+    assert 'href="?tab=items"' in html
+    assert 'href="?tab=params"' in html
+
+
+def test_order_detail_workspace_hides_financials_for_non_admin(client, users, two_items):
+    client.force_login(users["chief"])
+    html = client.get(reverse("order_detail", args=[two_items.pk])).content.decode()
+    assert "Сумма заказа" not in html
+    assert " ₽" not in html
+    assert "Выполнение заказа" in html
+    assert "Изменить заказ" in html
