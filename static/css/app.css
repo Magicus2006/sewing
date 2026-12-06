@@ -1754,3 +1754,6 @@ tr.row-hot td { background: #FFF6E0; }
   .order-items-toolbar>.btn { width:100%; justify-content:center; }
   .order-item-card .item-card-meta { flex-wrap:wrap; }
 }
+
+.order-workspace-actions .btn-secondary { background:var(--paper); color:var(--ink); border:1px solid var(--seam); }
+.order-workspace-actions .btn-secondary:hover { border-color:var(--thread); background:var(--surface); }
