@@ -1,0 +1,38 @@
+{% extends "app_base.html" %}
+{% block title %}Надомницы · {{ order.title }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<nav class="breadcrumb"><a href="{% url 'order_list' %}">Заказы</a><span class="bc-sep">/</span><a href="{% url 'order_detail' order.pk %}">{{ order.title }}</a><span class="bc-sep">/</span><span>Надомницы</span></nav>
+<header class="order-workspace-header"><div class="order-workspace-title"><h1>Надомницы</h1><div class="order-workspace-meta"><span>{{ order.title }}</span><span>{{ order.client.name }}</span></div></div></header>
+<nav class="tabs order-workspace-tabs"><a href="{% url 'order_detail' order.pk %}?tab=params">Параметры</a><a href="{% url 'order_detail' order.pk %}?tab=items">Изделия</a><a class="active" href="{% url 'order_homeworkers' order.pk %}">Надомницы</a></nav>
+
+<section class="card-block">
+<h2>Новая договорённость</h2>
+<p class="muted">Цена фиксируется на момент согласования и не меняется при последующем изменении техкарты.</p>
+<form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="contract">
+<div><label>Изделие</label><select name="item" required>{% for item in items %}<option value="{{ item.pk }}">{{ item.number }} {{ item.name }} · {{ item.qty }} шт.</option>{% endfor %}</select></div>
+<div><label>Надомница</label><select name="seamstress" required>{% for s in seamstresses %}<option value="{{ s.pk }}">{{ s.full_name }}</option>{% endfor %}</select></div>
+<div><label>Способ расчёта</label><select name="mode" id="home-mode" onchange="document.querySelectorAll('.home-package').forEach(e=>e.hidden=this.value!=='package');document.querySelectorAll('.home-rates').forEach(e=>e.hidden=this.value==='techcard'||this.value==='package')"><option value="techcard">По техкарте</option><option value="custom">Свои расценки по операциям</option><option value="package">Комплекс операций</option></select></div>
+<div><label>Дата договорённости</label><input type="date" name="agreed_at" value="{{ today|date:'Y-m-d' }}" required></div>
+<div class="home-package" hidden><label>Название комплекса</label><input name="package_name" placeholder="Например: карманы + молния + сборка"></div>
+<div class="home-package" hidden><label>Цена комплекса за изделие, ₽</label><input name="package_rate" inputmode="decimal" placeholder="180,00"></div>
+<div class="form-grid" style="grid-column:1/-1"><div class="field"><label>Операции изделия</label><div class="home-op-list">{% for item in items %}{% for op in item.operations.all %}<label><input type="checkbox" name="operations" value="{{ op.pk }}" checked> {{ op.name }} <span class="muted">({{ op.rate }} ₽)</span></label>{% endfor %}{% endfor %}</div></div></div>
+<div style="grid-column:1/-1"><label>Условия / примечание</label><textarea name="note" rows="2"></textarea></div>
+<div style="grid-column:1/-1"><button class="btn" type="submit">Сохранить договорённость</button></div></form>
+</section>
+
+{% for row in contracts %}
+{% with c=row.contract %}
+<section class="card-block">
+<div class="workspace-section-heading"><div><h2>{{ c.seamstress.full_name }} · {{ c.item.name }}</h2><p class="muted">{{ c.get_mode_display }} · согласовано {{ c.agreed_at|date:"d.m.Y" }}</p></div></div>
+{% if c.mode == "package" %}<p><strong>{{ c.package_name }}:</strong> {{ c.package_rate }} ₽ / изделие</p>{% else %}<ul>{% for op in c.operations.all %}<li>{{ op.operation_name }} — {{ op.rate }} ₽ / изделие</li>{% endfor %}</ul>{% endif %}
+<div class="order-workspace-facts"><div class="workspace-fact"><span>Принято, начислено</span><strong>{{ row.accepted }} ₽</strong></div><div class="workspace-fact"><span>Ожидает приёмки</span><strong>{{ row.pending }} ₽</strong></div><div class="workspace-fact"><span>Выплачено</span><strong>{{ row.paid }} ₽</strong></div><div class="workspace-fact"><span>Остаток</span><strong>{{ row.balance }} ₽</strong></div></div>
+<h3>Сдать выполненную работу</h3>
+<form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="work"><input type="hidden" name="contract" value="{{ c.pk }}">
+<div><label>Количество изделий</label><input type="number" min="1" max="{{ c.item.qty }}" name="quantity" required></div><div><label>Дата сдачи</label><input type="date" name="work_date" value="{{ today|date:'Y-m-d' }}"></div><div><label>Примечание</label><input name="note"></div><div><button class="btn" type="submit">Добавить сдачу</button></div></form>
+{% if c.work.all %}<h3>Сдачи</h3><div class="scroll"><table class="t"><thead><tr><th>Дата</th><th>Количество</th><th>Сумма</th><th>Статус</th><th></th></tr></thead><tbody>{% for w in c.work.all %}<tr><td>{{ w.work_date|date:"d.m.Y" }}</td><td>{{ w.quantity }}</td><td>{{ w.amount }} ₽</td><td>{{ w.get_status_display }}</td><td>{% if w.status == "pending" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="accept"><input type="hidden" name="work" value="{{ w.pk }}"><button class="btn small" type="submit">Принять</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if row.balance > 0 %}<h3>Выплатить по заказу</h3><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="pay"><input type="hidden" name="contract" value="{{ c.pk }}"><div><label>Сумма, ₽</label><input name="amount" inputmode="decimal" required></div><div><label>Дата выплаты</label><input type="date" name="pay_date" value="{{ today|date:'Y-m-d' }}"></div><div><label>Способ</label><select name="method">{% for v,l in methods %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div><div><label>Комментарий</label><input name="comment"></div><div><button class="btn" type="submit">Записать выплату</button></div></form>{% endif %}
+{% if c.payments.all %}<p class="muted">Выплаты: {% for p in c.payments.all %}{{ p.pay_date|date:"d.m.Y" }} — {{ p.amount }} ₽{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+</section>
+{% endwith %}{% empty %}<section class="card-block"><p>По этому заказу пока нет договорённостей с надомницами.</p></section>{% endfor %}
+{% endblock %}
