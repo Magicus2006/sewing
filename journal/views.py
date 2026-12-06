@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
-from org.models import Brigade, Seamstress, SeamstressBrigade
+from org.models import Brigade, Seamstress, SeamstressBrigade, Workshop
 from org.scope import visible_brigades, visible_seamstresses, visible_workshops
 from production.models import ItemOperation, Order, OrderItem
 
@@ -256,7 +256,7 @@ def journal_add(request):
     return render(
         request,
         "journal/add.html",
-        {"seamstresses": seamstresses, "brigades": brigades, "memberships": memberships, "groups": groups,
+        {"seamstresses": seamstresses, "brigades": brigades, "workshops": visible_workshops(user).filter(is_active=True), "memberships": memberships, "groups": groups,
          "form": form, "error": error, "overrun": overrun, "can_force": user.role in ("admin", "chief"),
          "scope": scope, "scope_note": scope_note, "next_url": next_url},
     )
@@ -270,6 +270,14 @@ def quick_create_work_reference(request, kind):
     name = (request.POST.get("name") or "").strip()
     if not name:
         return JsonResponse({"error": "Укажите название или ФИО."}, status=400)
+
+    if kind == "workshop":
+        if user.role != "admin":
+            raise PermissionDenied("Создавать цеха может только администратор.")
+        workshop, created = Workshop.objects.get_or_create(name=name, defaults={"is_active": True})
+        if not workshop.is_active:
+            return JsonResponse({"error": "Этот цех неактивен."}, status=400)
+        return JsonResponse({"id": workshop.pk, "label": workshop.name, "created": created})
 
     if kind == "brigade":
         workshop_id = request.POST.get("workshop", "")
