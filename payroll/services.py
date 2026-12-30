@@ -7,6 +7,7 @@
 """
 import calendar
 from collections import defaultdict
+from uuid import UUID
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -17,10 +18,10 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
 from journal.models import EntryStatus, Period, PeriodClosure, WorkEntry
-from journal.services import audit, ensure_period_open
+from journal.services import audit, ensure_period_open, lock_period
 from org.models import Seamstress, SeamstressBrigade, Workshop
 
-from .models import Payout, PayoutKind
+from .models import HomeworkPayment, HomeworkWork, Payout, PayoutKind, PayoutMethod
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -71,6 +72,7 @@ def payroll_seamstresses(user, workshop_id=None):
         return Seamstress.objects.all()
     return Seamstress.objects.filter(
         Q(memberships__brigade__workshop_id=scope_workshop) | Q(entries__brigade__workshop_id=scope_workshop)
+        | Q(homework_contracts__order__workshop_id=scope_workshop) | Q(payouts__workshop_id=scope_workshop)
     ).distinct()
 
 
@@ -137,6 +139,25 @@ def pending_amounts(seamstress_ids, month, workshop_id=None):
     return {r["seamstress_id"]: r["t"] or ZERO for r in qs.values("seamstress_id").annotate(t=Sum("amount"))}
 
 
+def homework_months(ids, workshop_id=None, month=None):
+    """Сдачи по дате работы и платежи по дате выплаты. Расчёт ведётся по договорённости."""
+    work = HomeworkWork.objects.filter(contract__seamstress_id__in=ids).exclude(status=HomeworkWork.Status.CANCELLED)
+    paid = HomeworkPayment.objects.filter(contract__seamstress_id__in=ids)
+    if workshop_id:
+        work = work.filter(contract__order__workshop_id=workshop_id)
+        paid = paid.filter(contract__order__workshop_id=workshop_id)
+    if month:
+        work = work.filter(work_date__range=(month, month_end(month)))
+        paid = paid.filter(pay_date__range=(month, month_end(month)))
+    data = defaultdict(lambda: {"home_accrued": ZERO, "home_paid": ZERO, "home_pending": ZERO})
+    for row in work.annotate(m=TruncMonth("work_date")).values("contract__seamstress_id", "m", "status").annotate(t=Sum("amount")):
+        key = "home_accrued" if row["status"] == HomeworkWork.Status.ACCEPTED else "home_pending"
+        data[row["contract__seamstress_id"], row["m"]][key] += row["t"]
+    for row in paid.annotate(m=TruncMonth("pay_date")).values("contract__seamstress_id", "m").annotate(t=Sum("amount")):
+        data[row["contract__seamstress_id"], row["m"]]["home_paid"] += row["t"]
+    return data
+
+
 def statement_rows(user, month, requested_workshop=None):
     """Строки ведомости за месяц в пределах области видимости пользователя."""
     workshop_id = scope_workshop_id(user, requested_workshop)
@@ -144,16 +165,18 @@ def statement_rows(user, month, requested_workshop=None):
     ids = [s.pk for s in seamstresses]
     data = ledger(ids, workshop_id, up_to=month)
     pending = pending_amounts(ids, month, workshop_id)
+    homework = homework_months(ids, workshop_id, month)
     rows = []
     for s in seamstresses:
         b = balance(data.get(s.pk, {}), month)
         b["pending"] = pending.get(s.pk, ZERO)
-        if not s.is_active and not any(b[k] for k in ("accrued", "bonus", "paid", "carry", "pending")):
+        b.update(homework[s.pk, month])
+        if not s.is_active and not any(b[k] for k in ("accrued", "bonus", "paid", "carry", "pending", "home_accrued", "home_pending", "home_paid")):
             continue  # уволенная швея без движений за месяц в ведомость не попадает
         b["seamstress"] = s
         rows.append(b)
     rows.sort(key=lambda r: r["seamstress"].full_name)
-    totals = {k: sum((r[k] for r in rows), ZERO) for k in ("carry", "accrued", "bonus", "advance", "salary", "paid", "remaining", "pending")}
+    totals = {k: sum((r[k] for r in rows), ZERO) for k in ("carry", "accrued", "bonus", "advance", "salary", "paid", "remaining", "pending", "home_accrued", "home_pending", "home_paid")}
     return rows, totals, workshop_id
 
 
@@ -176,23 +199,54 @@ def parse_amount(raw):
         value = Decimal(str(raw).replace(" ", "").replace(",", ".")).quantize(CENT, rounding=ROUND_HALF_UP)
     except (InvalidOperation, ValueError):
         raise ValidationError("Введите сумму числом.")
-    if value <= 0:
+    if not value.is_finite() or value <= 0:
         raise ValidationError("Сумма должна быть больше нуля.")
     if value > MAX_AMOUNT:
         raise ValidationError("Слишком большая сумма, проверьте ввод.")
     return value
 
 
-def _closed_for(period, workshop_id):
-    return bool(workshop_id) and PeriodClosure.objects.filter(period=period, workshop_id=workshop_id).exists()
+def check_submission(model, raw):
+    """Идентификатор одной отправки формы. Проверяется под блокировкой периода или заказа."""
+    if not raw:
+        return None
+    try:
+        key = UUID(str(raw))
+    except ValueError:
+        raise ValidationError("Обновите форму и повторите ввод.")
+    if model.objects.filter(request_id=key).exists():
+        raise ValidationError("Эта запись уже сохранена. Обновите страницу.")
+    return key
+
+
+def _period_closed(period, seamstress, workshop_id):
+    if not period.is_open:
+        return True
+    if workshop_id:
+        return period.closures.filter(workshop_id=workshop_id).exists()
+    # Общая зарплата требует закрытия всех цехов с движениями сотрудницы.
+    workshops = set(WorkEntry.objects.filter(
+        seamstress=seamstress, entry_date__range=(period.start_date, period.end_date)
+    ).exclude(status=EntryStatus.CANCELLED).values_list("brigade__workshop_id", flat=True))
+    workshops.update(Payout.objects.filter(
+        seamstress=seamstress, period=period, is_cancelled=False, workshop__isnull=False
+    ).values_list("workshop_id", flat=True))
+    if not workshops:
+        workshops.update(SeamstressBrigade.objects.filter(
+            seamstress=seamstress, is_active=True
+        ).values_list("brigade__workshop_id", flat=True))
+    return bool(workshops) and workshops.issubset(period.closures.values_list("workshop_id", flat=True))
 
 
 @transaction.atomic
-def create_payout(user, seamstress, kind, amount, method, pay_date, period_month, workshop_id=None, comment="", force=False):
+def create_payout(user, seamstress, kind, amount, method, pay_date, period_month, workshop_id=None,
+                  comment="", force=False, request_id=None):
     if user.role not in ("admin", "chief") or not user.is_active:
         raise PermissionDenied
     if kind not in PayoutKind.values:
         raise ValidationError("Выберите вид выплаты.")
+    if method not in PayoutMethod.values:
+        raise ValidationError("Выберите способ выплаты.")
     amount = parse_amount(amount)
     if user.role == "chief":
         if not payroll_seamstresses(user).filter(pk=seamstress.pk).exists():
@@ -207,11 +261,17 @@ def create_payout(user, seamstress, kind, amount, method, pay_date, period_month
     period_month = month_start(period_month)
     if period_month > month_start(today):
         raise ValidationError("Период ещё не начался.")
-    ensure_period_open(pay_date, workshop_id)  # выплата с датой внутри закрытого периода не принимается
-
-    period = Period.for_date(period_month)
-    closed = (not period.is_open) or _closed_for(period, workshop_id)
-    if kind == PayoutKind.SALARY and workshop_id and not closed:
+    # Порядок блокировок одинаков для общей выплаты и выплаты цеха.
+    if period_month < month_start(pay_date):
+        period = lock_period(period_month)
+        ensure_period_open(pay_date, workshop_id)
+    else:
+        pay_period = ensure_period_open(pay_date, workshop_id)
+        period = pay_period if period_month == pay_period.start_date else lock_period(period_month)
+    Seamstress.objects.select_for_update().get(pk=seamstress.pk)
+    request_id = check_submission(Payout, request_id)
+    closed = _period_closed(period, seamstress, workshop_id)
+    if kind == PayoutKind.SALARY and not closed:
         raise ValidationError("Зарплата выплачивается за закрытый период. Сначала закройте период в ведомости.")
     if kind in (PayoutKind.ADVANCE, PayoutKind.BONUS) and closed:
         raise ValidationError("Период закрыт. Аванс и премия вносятся в открытый период.")
@@ -219,6 +279,11 @@ def create_payout(user, seamstress, kind, amount, method, pay_date, period_month
     overpaid = False
     if kind != PayoutKind.BONUS:
         remaining = remaining_for(seamstress.pk, period_month, workshop_id)["remaining"]
+        if workshop_id:
+            overall = remaining_for(seamstress.pk, period_month)["remaining"]
+            if overall < remaining and amount > max(overall, ZERO) and user.role == "chief":
+                raise ValidationError("Выплата превышает доступный остаток. Обратитесь к администратору для сверки.")
+            remaining = min(remaining, overall)
         if amount > max(remaining, ZERO):
             if not force:
                 raise OverpayError(max(remaining, ZERO), amount)
@@ -226,7 +291,7 @@ def create_payout(user, seamstress, kind, amount, method, pay_date, period_month
 
     payout = Payout.objects.create(
         seamstress=seamstress, workshop_id=workshop_id, pay_date=pay_date, amount=amount, kind=kind, method=method,
-        period=period, comment=(comment or "")[:300], created_by=user,
+        period=period, request_id=request_id, comment=(comment or "")[:300], created_by=user,
     )
     audit(user, payout, "create", new={"amount": str(amount), "kind": kind, "period": period_month.isoformat(), "overpaid": overpaid})
     return payout
@@ -267,9 +332,14 @@ def closure_status(month, workshop_ids):
 
 
 def pending_in_workshop(month, workshop_id):
-    return WorkEntry.objects.filter(
+    journal = WorkEntry.objects.filter(
         status=EntryStatus.PENDING, brigade__workshop_id=workshop_id, entry_date__range=(month, month_end(month))
     ).count()
+    homework = HomeworkWork.objects.filter(
+        status=HomeworkWork.Status.PENDING, contract__order__workshop_id=workshop_id,
+        work_date__range=(month, month_end(month)),
+    ).count()
+    return journal + homework
 
 
 @transaction.atomic
@@ -282,10 +352,10 @@ def close_period(user, month, workshop_id):
     month = month_start(month)
     if month_end(month) >= timezone.localdate():
         raise ValidationError("Период ещё не закончился. Закрыть можно после последнего дня месяца.")
+    period = lock_period(month)
     left = pending_in_workshop(month, workshop_id)
     if left:
         raise ValidationError(f"Есть неподтверждённые записи выработки: {left}. Подтвердите или отмените их.")
-    period = Period.for_date(month)
     closure, created = PeriodClosure.objects.get_or_create(period=period, workshop_id=workshop_id, defaults={"closed_by": user})
     if not created:
         raise ValidationError("Период уже закрыт.")
@@ -297,7 +367,7 @@ def close_period(user, month, workshop_id):
 def reopen_period(user, month, workshop_id):
     if user.role != "admin":
         raise PermissionDenied("Открыть период заново может только администратор.")
-    period = Period.for_date(month_start(month))
+    period = lock_period(month)
     closure = PeriodClosure.objects.filter(period=period, workshop_id=workshop_id).first()
     if closure is None:
         raise ValidationError("Период и так открыт.")

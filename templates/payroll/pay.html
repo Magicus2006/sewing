@@ -7,8 +7,9 @@
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 <form method="post">
   {% csrf_token %}
+  <input type="hidden" name="request_id" value="{{ request_id }}">
   <label for="seamstress">Швея</label>
-  <select id="seamstress" name="seamstress" required onchange="location.search='?seamstress='+this.value+'&kind={{ kind }}&month={{ month|date:'Y-m' }}'">
+  <select id="seamstress" name="seamstress" required>
     <option value="">Выберите</option>
     {% for s in seamstresses %}<option value="{{ s.pk }}" {% if seamstress and seamstress.pk == s.pk %}selected{% endif %}>{{ s.full_name }}</option>{% endfor %}
   </select>
@@ -59,4 +60,16 @@
   {% endif %}
   <button class="btn" type="submit">Внести выплату</button>
 </form>
+<script>
+  const paymentForm = document.getElementById('seamstress').form;
+  paymentForm.querySelectorAll('#seamstress, #month, #kind, #workshop').forEach(function (field) {
+    field.addEventListener('change', function () {
+      const params = new URLSearchParams();
+      for (const key of ['seamstress', 'month', 'kind', 'workshop']) {
+        if (paymentForm.elements[key]) params.set(key, paymentForm.elements[key].value);
+      }
+      location.search = params;
+    });
+  });
+</script>
 {% endblock %}

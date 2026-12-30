@@ -1,0 +1,8 @@
+{% load journal_extras %}
+{% if page.has_other_pages %}
+<nav class="actions" aria-label="Страницы журнала">
+  {% if page.has_previous %}<a href="{% page_url page.previous_page_number %}">← Назад</a>{% endif %}
+  <span>{{ page.number }} из {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="{% page_url page.next_page_number %}">Далее →</a>{% endif %}
+</nav>
+{% endif %}

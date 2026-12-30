@@ -17,6 +17,9 @@ def _dec(raw, label, errors, key, minimum=None, allow_zero=True):
     except InvalidOperation:
         errors[key] = f"«{label}»: введите число."
         return None
+    if not value.is_finite() or value.adjusted() > 18:
+        errors[key] = f"«{label}»: проверьте величину числа."
+        return None
     if value < 0 or (value == 0 and not allow_zero):
         errors[key] = f"«{label}»: должно быть больше нуля." if not allow_zero else f"«{label}»: не может быть отрицательным."
         return None

@@ -1,4 +1,5 @@
 """Скрипты деплоя: сохранение токена GitHub, чтение файла с токеном, проверки --check. GitHub заменён заглушкой curl."""
+import gzip
 import os
 import stat
 import subprocess
@@ -185,3 +186,25 @@ def test_example_file_has_no_real_token_and_real_file_is_ignored():
     import re
     assert "GITHUB_TOKEN=\n" in example and not re.search(r"github_pat_[A-Za-z0-9_]{10,}", example)
     assert "deploy.env" in (ROOT / ".gitignore").read_text().splitlines()
+
+
+def test_backup_keeps_last_good_dump_on_failure(tmp_path):
+    (tmp_path / ".env").write_text("POSTGRES_USER=example\nPOSTGRES_DB=example\n")
+    docker = tmp_path / "docker"
+    docker.write_text('#!/bin/sh\necho "$DUMP"\nexit "$DUMP_STATUS"\n')
+    docker.chmod(0o755)
+    backups = tmp_path / "backups"
+
+    def backup(data, status):
+        env = dict(os.environ, BACKUP_DIR=str(backups), PATH=f"{tmp_path}:{os.environ['PATH']}",
+                   DUMP=data, DUMP_STATUS=str(status))
+        return subprocess.run(["bash", str(ROOT / "scripts" / "backup.sh")],
+                              env=env, cwd=tmp_path, capture_output=True, timeout=30)
+
+    assert backup("complete", 0).returncode == 0
+    archive, = backups.glob("db-*.sql.gz")
+    assert gzip.decompress(archive.read_bytes()) == b"complete\n"
+    assert mode(archive) == 0o600
+    assert backup("partial", 1).returncode != 0
+    assert list(backups.iterdir()) == [archive]
+    assert gzip.decompress(archive.read_bytes()) == b"complete\n"

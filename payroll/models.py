@@ -25,6 +25,7 @@ class Payout(models.Model):
     comment = models.CharField("Комментарий", max_length=300, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", verbose_name="Внёс")
     created_at = models.DateTimeField(auto_now_add=True)
+    request_id = models.UUIDField(null=True, unique=True, editable=False)
     is_cancelled = models.BooleanField("Отменена", default=False)
     cancel_reason = models.CharField("Причина отмены", max_length=300, blank=True)
 
@@ -94,6 +95,7 @@ class HomeworkWork(models.Model):
         CANCELLED = "cancelled", "Отменено"
 
     contract = models.ForeignKey(HomeworkContract, on_delete=models.PROTECT, related_name="work")
+    request_id = models.UUIDField(null=True, unique=True, editable=False)
     quantity = models.PositiveIntegerField("Количество изделий")
     amount = models.DecimalField("Начислено, ₽", max_digits=12, decimal_places=2)
     work_date = models.DateField("Дата сдачи")
@@ -112,6 +114,7 @@ class HomeworkWork(models.Model):
 
 class HomeworkPayment(models.Model):
     contract = models.ForeignKey(HomeworkContract, on_delete=models.PROTECT, related_name="payments")
+    request_id = models.UUIDField(null=True, unique=True, editable=False)
     work = models.ForeignKey(HomeworkWork, on_delete=models.PROTECT, related_name="payments", null=True, blank=True)
     pay_date = models.DateField("Дата выплаты")
     amount = models.DecimalField("Сумма, ₽", max_digits=12, decimal_places=2)

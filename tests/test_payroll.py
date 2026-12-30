@@ -1,8 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from threading import Barrier
+from uuid import uuid4
 from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import connection, connections
 from django.utils import timezone
 
 from journal import services as js
@@ -239,3 +243,59 @@ def test_month_helpers():
     assert ps.month_end(date(2026, 2, 1)) == date(2026, 2, 28)
     assert ps.parse_month("2026-03", None) == date(2026, 3, 1)
     assert ps.parse_month("bad", "x") == "x"
+
+
+def test_general_salary_respects_closure_and_limits_workshop_payment(users, org, op1):
+    entry = work(users, org, op1, 10, day(PREV))
+    with pytest.raises(ValidationError, match="закрытый период"):
+        pay(users["admin"], org, "salary", entry.amount, PREV)
+    ps.close_period(users["chief"], PREV, org["w1"].pk)
+    pay(users["admin"], org, "salary", entry.amount, PREV)
+    with pytest.raises(ValidationError, match="остаток"):
+        pay(users["chief"], org, "salary", entry.amount, PREV)
+    assert bal(org, PREV)["remaining"] == 0
+    assert Payout.objects.count() == 1
+
+
+def test_general_salary_requires_all_worked_workshops_closed(users, org, op1, op_w2):
+    work(users, org, op1, 10, day(PREV))
+    work(users, org, op_w2, 10, day(PREV), brigade="b3")
+    ps.close_period(users["chief"], PREV, org["w1"].pk)
+    with pytest.raises(ValidationError, match="закрытый период"):
+        pay(users["admin"], org, "salary", 1, PREV)
+    ps.close_period(users["admin"], PREV, org["w2"].pk)
+    pay(users["admin"], org, "salary", 1, PREV)
+
+
+def test_duplicate_payout_submission(client, users, org, op1):
+    work(users, org, op1, 100, day(PREV))
+    client.force_login(users["admin"])
+    data = dict(seamstress=org["anna"].pk, kind="advance", month=f"{PREV:%Y-%m}",
+                amount="1", request_id=str(uuid4()))
+    assert client.post("/payroll/pay/", data).status_code == 302
+    assert "уже сохранена" in client.post("/payroll/pay/", data).content.decode()
+    assert Payout.objects.count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_salary_requests(users, org, op1):
+    if not connection.features.has_select_for_update:
+        pytest.skip("Нужна база с блокировкой строк")
+    entry = work(users, org, op1, 10, day(PREV))
+    ps.close_period(users["chief"], PREV, org["w1"].pk)
+    ready = Barrier(2, timeout=15)
+
+    def attempt(actor):
+        try:
+            ready.wait()
+            pay(actor, org, "salary", entry.amount, PREV)
+            return True
+        except ValidationError:
+            return False
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sum(pool.map(attempt, [users["admin"], users["chief"]])) == 1
+    assert Payout.objects.count() == 1
+    assert bal(org, PREV)["remaining"] == 0

@@ -4,6 +4,7 @@
   - по изделию в заказе: берутся расценки, которые уже посчитаны и сохранены (`ItemOperation.rate`);
   - по техкарте: расценки считаются заново по введённым параметрам (цена заказчика, налог, раскрой, процент цеха).
 """
+import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 from io import BytesIO
@@ -79,7 +80,7 @@ def to_xlsx(sheet):
     """Excel-файл в том же виде, что и исходная таблица. Суммы записываются числами."""
     wb = Workbook()
     ws = wb.active
-    ws.title = (sheet.title or "Расценки")[:31]
+    ws.title = re.sub(r"[\\/*?:\[\]]", "-", sheet.title or "Расценки")[:31]
     thin = Side(style="thin", color="999999")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 

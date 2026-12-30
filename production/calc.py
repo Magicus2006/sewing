@@ -62,12 +62,19 @@ class Calculation:
         return self.shop_fund - self.rates_total
 
 
+def _unit_price(customer_price, tax_pct, cutting_cost):
+    # Сохраняем правило исходной таблицы: округлять сумму после вычета налога и раскроя.
+    return money(customer_price * (1 - tax_pct / 100) - cutting_cost)
+
+
 def calculate(customer_price, tax_pct, cutting_cost, shop_pct, ops):
     customer_price = Decimal(customer_price)
     tax_pct = Decimal(tax_pct)
     cutting_cost = Decimal(cutting_cost)
     shop_pct = Decimal(shop_pct)
 
+    if not all(v.is_finite() for v in (customer_price, tax_pct, cutting_cost, shop_pct)):
+        raise CalcError("Проверьте числовые параметры.")
     if customer_price < 0 or cutting_cost < 0:
         raise CalcError("Цена заказчика и цена раскроя не могут быть отрицательными.")
     if not (Decimal(0) <= tax_pct < Decimal(100)):
@@ -75,7 +82,7 @@ def calculate(customer_price, tax_pct, cutting_cost, shop_pct, ops):
     if not (Decimal(0) < shop_pct <= Decimal(100)):
         raise CalcError("Процент цеха должен быть больше 0 и не больше 100.")
 
-    unit_price = money(customer_price * (1 - tax_pct / 100) - cutting_cost)
+    unit_price = _unit_price(customer_price, tax_pct, cutting_cost)
     if unit_price <= 0:
         raise CalcError("Цена единицы после налога и раскроя должна быть больше нуля.")
     shop_fund = money(unit_price * shop_pct / 100)
@@ -155,6 +162,8 @@ def estimate(customer_price, tax_pct, cutting_cost, shop_pct):
     tax_pct = Decimal(tax_pct)
     cutting_cost = Decimal(cutting_cost)
     shop_pct = Decimal(shop_pct)
+    if not all(v.is_finite() for v in (customer_price, tax_pct, cutting_cost, shop_pct)):
+        raise CalcError("Проверьте числовые параметры.")
     if customer_price <= 0:
         raise CalcError("Цена единицы должна быть больше нуля.")
     if cutting_cost < 0:
@@ -163,11 +172,11 @@ def estimate(customer_price, tax_pct, cutting_cost, shop_pct):
         raise CalcError("Налог должен быть от 0 до 100 процентов.")
     if not (Decimal(0) < shop_pct <= Decimal(100)):
         raise CalcError("Процент цеха должен быть больше 0 и не больше 100.")
-    tax = money(customer_price * tax_pct / 100)
-    after_tax = money(customer_price) - tax
-    unit_price = after_tax - money(cutting_cost)
+    unit_price = _unit_price(customer_price, tax_pct, cutting_cost)
     if unit_price <= 0:
         raise CalcError("После налога и раскроя ничего не остаётся: цена единицы слишком мала.")
+    after_tax = unit_price + money(cutting_cost)
+    tax = money(customer_price) - after_tax
     shop_fund = money(unit_price * shop_pct / 100)
     return Estimate(money(customer_price), tax, after_tax, money(cutting_cost), unit_price,
                     shop_pct, shop_fund, unit_price - shop_fund)

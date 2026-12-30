@@ -132,7 +132,7 @@ def order_url(order, tab=None):
 
 
 def summary(html):
-    return html.split('class="order-summary')[1].split("</section>")[0]
+    return html.split('aria-label="Состояние заказа"')[1].split("</section>")[0]
 
 
 def test_summary_on_both_tabs(client, users, order, two_items, org):
@@ -140,15 +140,15 @@ def test_summary_on_both_tabs(client, users, order, two_items, org):
     client.force_login(users["admin"])
     for tab in (None, "items"):
         html = summary(client.get(order_url(order, tab)).content.decode())
-        assert "17%" in html and "изделий" in html and ">2<" in html
+        assert "17%" in html and "2 изделия" in html
         assert "на подтверждении" in html
 
 
 def test_summary_deadline_states(client, users, order, two_items):
     client.force_login(users["admin"])
     today = timezone.localdate()
-    cases = [(today + timedelta(days=10), "os-ok", "осталось 10 дн."), (today - timedelta(days=2), "os-overdue", "просрочено на 2 дн."),
-             (today, "os-today", "срок сегодня"), (None, "os-none", "срок не задан")]
+    cases = [(today + timedelta(days=10), "workspace-deadline-ok", "осталось 10 дн."), (today - timedelta(days=2), "workspace-deadline-overdue", "просрочено на 2 дн."),
+             (today, "workspace-deadline-today", "срок сегодня"), (None, "workspace-deadline-none", "Не установлен")]
     for due, css, text in cases:
         Order.objects.filter(pk=order.pk).update(due_date=due)
         html = summary(client.get(order_url(order)).content.decode())
@@ -159,7 +159,7 @@ def test_summary_no_overdue_for_finished_order(client, users, order, two_items):
     Order.objects.filter(pk=order.pk).update(due_date=timezone.localdate() - timedelta(days=5), status="done")
     client.force_login(users["admin"])
     html = summary(client.get(order_url(order)).content.decode())
-    assert "os-closed" in html and "просрочено" not in html and "Добавить выработку" not in html
+    assert "workspace-deadline-closed" in html and "просрочено" not in html and "Добавить выработку" not in html
 
 
 def test_summary_pending_count_is_for_this_order_only(client, users, order, two_items, org):
@@ -170,21 +170,21 @@ def test_summary_pending_count_is_for_this_order_only(client, users, order, two_
     done(foreign, 1, 2, org, users, confirmed=False)
     client.force_login(users["admin"])
     html = summary(client.get(order_url(order)).content.decode())
-    assert re.search(r"<b>2</b><span>на подтверждении", html)
+    assert re.search(r"<strong>2</strong>\s*<small>на подтверждении", html)
 
 
 def test_summary_sum_only_for_admin(client, users, order, two_items):
     client.force_login(users["admin"])
-    assert "сумма заказа" in summary(client.get(order_url(order)).content.decode())
+    assert "Сумма заказа" in client.get(order_url(order)).content.decode()
     client.force_login(users["chief"])
-    html = summary(client.get(order_url(order)).content.decode())
-    assert "сумма заказа" not in html and "₽" not in html and "%" in html
+    html = client.get(order_url(order)).content.decode()
+    assert "Сумма заказа" not in html and "₽" not in summary(html) and "%" in summary(html)
 
 
 def test_summary_for_empty_order(client, users, order):
     client.force_login(users["admin"])
     html = summary(client.get(order_url(order)).content.decode())
-    assert "0%" in html and ">0<" in html
+    assert "0%" in html and "0 изделий" in html
 
 
 # ---------------------------------------------------------------- узкие места в заказе и на изделии
@@ -210,14 +210,14 @@ def test_bottleneck_line_on_each_item(client, users, order, two_items, org):
     done(two_items[0], 1, 10, org, users)
     client.force_login(users["admin"])
     html = client.get(order_url(order, "items")).content.decode()
-    assert "Больше всего осталось: «Обметать», 10 шт." in html and "Больше всего осталось: «стачать боковые», 20 шт." in html
+    assert "Осталось больше всего: «Обметать» — 10 шт." in html and "Осталось больше всего: «стачать боковые» — 20 шт." in html
 
 
 def test_bottleneck_line_absent_for_finished_item(client, users, order, org):
     it = make_item(order, "Готовое", 2, [op("Шов")])
     done(it, 1, 2, org, users)
     client.force_login(users["admin"])
-    assert "Больше всего осталось" not in client.get(order_url(order, "items")).content.decode()
+    assert "Осталось больше всего" not in client.get(order_url(order, "items")).content.decode()
 
 
 def test_bottleneck_visible_to_chief_and_scoped(client, users, order, two_items, org):
@@ -233,7 +233,7 @@ def test_item_page_highlights_bottleneck(client, users, order, two_items, org):
     done(a, 1, 7, org, users)
     client.force_login(users["admin"])
     html = client.get(reverse("item_detail", args=[order.pk, a.pk])).content.decode()
-    assert "Больше всего осталось: <strong>«Обметать»</strong>, 10 шт." in html
+    assert "Больше всего работы осталось на операции" in html and "«Обметать» — 10 шт." in html
     assert html.count("row-hot") == 1 and html.count(" op-hot") == 1
     hot_row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", html, re.S) if "row-hot" in r)
     assert "Обметать" in hot_row
@@ -244,7 +244,7 @@ def test_item_page_no_highlight_when_finished(client, users, order, org):
     done(it, 1, 2, org, users)
     client.force_login(users["admin"])
     html = client.get(reverse("item_detail", args=[order.pk, it.pk])).content.decode()
-    assert "row-hot" not in html and "Больше всего осталось" not in html
+    assert "row-hot" not in html and "Больше всего работы осталось на операции" not in html
 
 
 # ---------------------------------------------------------------- «Добавить выработку» с заказа и изделия
@@ -359,7 +359,7 @@ def test_techcard_has_overview_toggle_and_big_remaining(client, users, order, tw
     html = client.get(reverse("item_detail", args=[order.pk, two_items[0].pk])).content.decode()
     assert 'data-view="full"' in html and 'data-set-view="overview"' in html and 'data-set-view="full"' in html
     assert "js/techcard_view.js" in html
-    assert '<span class="op-remaining"><b>10</b> ост.</span>' in html
+    assert '<span class="op-remaining"><b>10</b><small>ост.</small></span>' in html
     table = html.split('<table class="t">')[1]
     assert table.count("col-detail") >= 8                                                          # столбцы деталей прячутся в обзоре
 

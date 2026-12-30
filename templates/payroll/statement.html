@@ -53,6 +53,7 @@
   <a href="{% url 'payroll_print' %}?month={{ month_param }}{% if workshop_id and user.is_admin_role %}&workshop={{ workshop_id }}{% endif %}" target="_blank" rel="noopener">Печать / PDF для подписи</a> ·
   <a href="{% url 'payroll_pay' %}?month={{ month_param }}">Внести выплату</a> · <a href="{% url 'payroll_payouts' %}?month={{ month_param }}">Журнал выплат за месяц</a></p>
 
+{% include "payroll/_homework_totals.html" %}
 <h2>Закрытие периода</h2>
 <p class="muted">Итоги подводятся после конца месяца. В закрытом периоде нельзя менять выработку и выплаты. Закрыть можно, когда вся выработка подтверждена.</p>
 <table class="t">

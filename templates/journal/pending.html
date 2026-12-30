@@ -3,7 +3,15 @@
 {% block main_class %}wide{% endblock %}
 {% block content %}
 <h1>На подтверждение</h1>
-<p class="muted">Выработка попадает в зарплату и в остатки по заказу только после подтверждения.</p>
+<p class="muted">Записи на проверке занимают остаток операции. Начисление происходит после подтверждения.</p>
+{% if homework %}
+<h2>Сдачи надомниц</h2>
+<ul class="rows">
+  {% for work in homework %}
+  <li><a class="row" href="{% url 'order_homeworkers' work.contract.order_id %}">{{ work.contract.seamstress.full_name }} · {{ work.contract.order.title }} · {{ work.contract.item.name }} · {{ work.quantity }} шт. · {{ work.work_date|date:"d.m.Y" }}</a></li>
+  {% endfor %}
+</ul>
+{% endif %}
 
 {% if entries %}
 <form method="post">
@@ -32,7 +40,7 @@
     document.querySelectorAll('input[name=ids]').forEach(function (c) { c.checked = e.target.checked; });
   });
 </script>
-{% else %}
+{% elif not homework %}
 <p>Всё подтверждено, ожидающих записей нет.</p>
 {% endif %}
 {% endblock %}

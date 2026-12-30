@@ -12,7 +12,7 @@
   {% csrf_token %}
   {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
   {% if scope.item %}<input type="hidden" name="item" value="{{ scope.item }}">{% elif scope.order %}<input type="hidden" name="order" value="{{ scope.order }}">{% endif %}
-  <input type="hidden" id="op" name="op" value="{{ form.op }}">
+
 
   <div class="work-entry-field">
     <div class="work-entry-label-row"><label for="brigade">1. Бригада</label><button class="work-inline-add" type="button" data-create="brigade">+ Добавить бригаду</button></div>
@@ -27,15 +27,21 @@
     <select id="seamstress" name="seamstress" required>
       <option value="">Сначала выберите бригаду</option>
       {% for s in seamstresses %}
-        <option value="{{ s.pk }}" data-brigades="{% for bid in memberships|get_item:s.pk %}{{ bid }}{% if not forloop.last %},{% endif %}{% endfor %}" {% if form.seamstress == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.full_name }}</option>
+        <option value="{{ s.pk }}" data-brigades="{% for bid in memberships|get_item:s.pk %}{{ bid }}{% if not forloop.last %},{% endif %}{% endfor %}" {% if form.seamstress == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.full_name }} · №{{ s.pk }}</option>
       {% endfor %}
     </select>
   </div>
 
-  <div class="work-entry-context">
-    <span>Операция</span>
-    <strong>{% for title, ops in groups.items %}{% for o in ops %}{% if form.op == o.pk|stringformat:"s" %}{{ o.seq }}. {{ o.name }}{% endif %}{% endfor %}{% endfor %}</strong>
-    <small>Определена автоматически по выбранной строке техкарты</small>
+  <div class="work-entry-field">
+    <label for="op">3. Операция</label>
+    <select id="op" name="op" required>
+      <option value="">Выберите операцию</option>
+      {% for title, ops in groups.items %}
+        <optgroup label="{{ title }}">
+          {% for o in ops %}<option value="{{ o.pk }}"{% if form.op == o.pk|stringformat:"s" %} selected{% endif %}>{{ o.seq }}. {{ o.name }}</option>{% endfor %}
+        </optgroup>
+      {% endfor %}
+    </select>
   </div>
 
   <div class="work-entry-field">
@@ -162,11 +168,16 @@
       }
       if(activeKind==='brigade'){
         var option=document.createElement('option');option.value=result.id;option.textContent=result.label;option.selected=true;brigade.appendChild(option);
-        var sopt=document.createElement('option');sopt.value='';sopt.textContent='Выберите швею';sopt.disabled=true;sopt.selected=true;
         seamstress.value='';filterSeamstresses();
       }else{
-        var option=document.createElement('option');option.value=result.id;option.textContent=result.label;option.dataset.brigades=String(result.brigade);option.selected=true;seamstress.appendChild(option);
-        selectOnlyOption(seamstress);
+        var option = Array.from(seamstress.options).find(function (el) { return el.value === String(result.id); });
+        if (!option) {
+          option = new Option(result.label + ' · №' + result.id, result.id);
+          seamstress.add(option);
+        }
+        option.dataset.brigades = [option.dataset.brigades, result.brigade].filter(Boolean).join(',');
+        filterSeamstresses();
+        seamstress.value = String(result.id);
       }
       dialog.close();
     }catch(err){error.textContent=err.message;error.hidden=false;}
@@ -174,23 +185,4 @@
 })();
 </script>
 
-<script>
-  // Показываем только бригады выбранной швеи. Без JavaScript проверка выполняется на сервере.
-  (function () {
-    var s = document.getElementById('seamstress'), b = document.getElementById('brigade');
-    function filter() {
-      var opt = s.options[s.selectedIndex], ids = opt && opt.dataset.brigades ? opt.dataset.brigades.split(',') : null;
-      Array.prototype.forEach.call(b.options, function (o) {
-        if (!o.value) return;
-        var ok = !ids || ids.indexOf(o.value) !== -1;
-        o.hidden = !ok; o.disabled = !ok;
-      });
-      if (ids && b.value && ids.indexOf(b.value) === -1) b.value = '';
-      var available = Array.prototype.filter.call(b.options, function(o){return o.value && !o.disabled && !o.hidden;});
-      if (available.length === 1) b.value = available[0].value;
-      b.dispatchEvent(new Event('change'));
-    }
-    s.addEventListener('change', filter); filter();
-  })();
-</script>
 {% endblock %}

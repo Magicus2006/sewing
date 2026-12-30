@@ -203,6 +203,8 @@ def parse_workbook(file, sheet=None):
         fixed = to_number(val("fixed")) if "fixed" in cols else None
         by_time = _norm(val("by_time")) if "by_time" in cols else "да"
         mode = MODE_FIXED if (by_time != "да" and fixed and fixed > 0) else MODE_TIME
+        if qty is not None and qty != qty.to_integral_value():
+            raise ImportFailure(f"Операция {int(seq)} «{name}»: число штук в замере должно быть целым.")
         if qty is None or qty <= 0:
             if mode == MODE_TIME:
                 parsed.warnings.append(f"Операция {int(seq)} «{name}» пропущена: не указано число штук в замере.")

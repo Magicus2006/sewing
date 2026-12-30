@@ -1,0 +1,17 @@
+{% if totals.home_accrued or totals.home_paid or totals.home_pending %}
+<h2>Работа на дому за месяц</h2>
+<p>Сдачи показаны по дате работы, выплаты по дате платежа. Расчёты ведутся отдельно в заказах.</p>
+<div class="scroll">
+  <table class="t">
+    <thead><tr><th>Надомница</th><th>Принято, ₽</th><th>На проверке, ₽</th><th>Выплачено, ₽</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+        {% if row.home_accrued or row.home_pending or row.home_paid %}
+        <tr><td>{{ row.seamstress.full_name }}</td><td>{{ row.home_accrued }}</td><td>{{ row.home_pending }}</td><td>{{ row.home_paid }}</td></tr>
+        {% endif %}
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><th>Итого</th><th>{{ totals.home_accrued }}</th><th>{{ totals.home_pending }}</th><th>{{ totals.home_paid }}</th></tr></tfoot>
+  </table>
+</div>
+{% endif %}

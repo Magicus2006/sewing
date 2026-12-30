@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Развёртывание и обновление приложения из GitHub на Ubuntu 22.04/24.04 или Debian 12.
 #
-# Токен GitHub (репозиторий приватный, нужен fine-grained токен с Contents: Read-only) хранится в файле
+# Для приватного репозитория токен GitHub на чтение (Contents: Read-only) хранится в файле
 # /etc/shveya/deploy.env с правами 600. Создать или обновить его:  sudo bash scripts/setup-token.sh
 # Скрипт сам читает этот файл, поэтому токен не нужно экспортировать вручную.
 # Проверить токен и место на диске, ничего не устанавливая:  sudo bash scripts/deploy.sh --check
 #
 # Первая установка (когда кода на сервере ещё нет):
-#   export GITHUB_TOKEN=...
-#   curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+#   curl -fsSL \
 #     https://raw.githubusercontent.com/Magicus2006/sewing/main/scripts/deploy.sh -o deploy.sh
 #   sudo -E bash deploy.sh --domain shveya.example.com --email you@example.com \
 #     --admin-phone 79001234567 --admin-name "Иван Петров"
@@ -248,7 +247,7 @@ docker compose version >/dev/null 2>&1 || die "не найден плагин do
 systemctl enable --now docker >/dev/null 2>&1 || true
 
 # порт приложения не должен быть занят чужим процессом
-if [ ! -d "$APP_DIR/.git" ] && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PORT}\$"; then
+if [ ! -d "$APP_DIR/.git" ] && ss -ltn 2>/dev/null | awk '{print $4}' | grep -E "[:.]${PORT}\$" >/dev/null; then
   die "порт ${PORT} уже занят. Выберите другой: --port 8100"
 fi
 
