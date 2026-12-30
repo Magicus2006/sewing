@@ -63,7 +63,7 @@ def test_list_hides_sum_from_non_admin(client, users, two_items):
     for key in ("chief", "master"):
         client.force_login(users[key])
         html = client.get(reverse("order_list")).content.decode()
-        assert "Сумма" not in html and "620250" not in digits(html) and "<tfoot>" not in html
+        assert "Сумма" not in html and not re.search(r"\b6(?:\s|&nbsp;)?202(?:50)?\b", html) and "<tfoot>" not in html
         assert "Блузки и брюки" in html and "Срочно" in html
 
 
@@ -121,7 +121,7 @@ def test_items_tab_hides_prices_from_non_admin(client, users, two_items):
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()
     table = html.split('class="t items-table"')[1].split("</table>")[0]
     assert re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", table) == ["Изделие", "Прогресс", "Кол-во", "Действие"]
-    assert "37000" not in digits(table) and "6202" not in digits(html)
+    assert not re.search(r"\b370(?:00)?\b", html) and not re.search(r"\b6(?:\s|&nbsp;)?202(?:50)?\b", html)
     client.force_login(users["master"])
     html = client.get(reverse("order_detail", args=[two_items.pk]), {"tab": "items"}).content.decode()
     assert "Сумма заказа" not in client.get(reverse("order_detail", args=[two_items.pk])).content.decode()

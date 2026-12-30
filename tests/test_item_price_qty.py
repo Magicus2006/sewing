@@ -73,7 +73,7 @@ def test_chief_sees_only_quantity_field(client, users, item):
     client.force_login(users["chief"])
     html = client.get(url(item)).content.decode()
     assert 'name="qty" value="10"' in html and 'name="customer_price"' not in html and 'name="total"' not in html
-    assert "37000" not in digits(html) and "Цена за изделие" not in html
+    assert not re.search(r"\b370(?:00)?\b", html) and "Цена за изделие" not in html
 
 
 def test_master_has_no_form_and_sees_quantity(client, users, item):
@@ -173,7 +173,9 @@ def test_change_is_recorded_in_history_without_amounts(client, users, item):
     assert "450" not in rev.note and rev.snapshot["params"]["customer_price"] == "450.00" and rev.snapshot["params"]["qty"] == 20
     client.force_login(users["chief"])                                                              # историю видят и те, кому цена не показывается
     html = client.get(reverse("item_techcard_history", args=[item.order_id, item.pk])).content.decode()
-    assert "Изменены параметры изделия: цена, количество" in html and "450" not in digits(html)
+    assert "Изменены параметры изделия: цена, количество" in html
+    # Склеивание всех цифр страницы иногда давало «450» из случайных символов CSRF-токена.
+    assert not re.search(r"\b450(?:00)?\b", html)
 
 
 def test_quantity_change_only_note(users, item):

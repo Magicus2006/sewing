@@ -106,7 +106,7 @@ def test_items_tab_percent_for_non_admin(client, users, org, item):
     client.force_login(users["chief"])
     html = client.get(reverse("order_detail", args=[item.order.pk]), {"tab": "items"}).content.decode()
     assert headers(html.split('class="t items-table"')[1].split("</table>")[0]) == ["Изделие", "Прогресс", "Кол-во"]
-    assert "100%" in html and "37000" not in digits(html)
+    assert "100%" in html and not re.search(r"\b370(?:00)?\b", html)
 
 
 # ---------------------------------------------------------------- страница изделия
