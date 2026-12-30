@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from journal import services as journal
+from journal.models import AuditLog
 from payroll import services as payroll
 from payroll.models import HomeworkContract, HomeworkPayment, HomeworkWork
 from production.history import EditError, apply_operations
@@ -129,3 +130,37 @@ def test_protected_operation_and_visibility(item, post, client, users):
     url = reverse("order_homeworkers", args=[item.order_id])
     assert url not in client.get(reverse("order_detail", args=[item.order_id])).content.decode()
     assert client.get(url).status_code == 403
+
+
+def test_cancel_pending_releases_quantity_and_allows_closing(item, post, users, org):
+    op = item.operations.first()
+    previous = payroll.prev_month(timezone.localdate())
+    post("contract", mode="techcard", operations=[op.pk])
+    result = post("work", contract=HomeworkContract.objects.get().pk, quantity=10, work_date=previous)
+    assert "Отменить сдачу" in result.content.decode()
+    work = HomeworkWork.objects.get()
+    post("cancel", work=work.pk, reason=" ")
+    assert journal.operation_totals(op)["remaining"] == 0
+    post("cancel", work=work.pk, reason="Повторная сдача")
+    post("accept", work=work.pk)
+    work.refresh_from_db()
+    assert work.status == HomeworkWork.Status.CANCELLED
+    record = AuditLog.objects.get(table_name=work._meta.db_table, row_id=work.pk, action="cancel")
+    assert record.user == users["chief"] and record.new_json["reason"] == "Повторная сдача"
+    assert journal.operation_totals(op)["remaining"] == 10
+    item.order.refresh_from_db()
+    assert item.order.status == OrderStatus.NEW
+    payroll.close_period(users["chief"], previous, org["w1"].pk)
+
+
+def test_cannot_cancel_accepted_homework(item, post):
+    op = item.operations.first()
+    post("contract", mode="techcard", operations=[op.pk])
+    post("work", contract=HomeworkContract.objects.get().pk, quantity=2)
+    work = HomeworkWork.objects.get()
+    result = post("accept", work=work.pk)
+    assert "Отменить сдачу" not in result.content.decode()
+    post("cancel", work=work.pk, reason="Ошибка")
+    work.refresh_from_db()
+    assert work.status == HomeworkWork.Status.ACCEPTED
+    assert journal.operation_totals(op)["confirmed"] == 2

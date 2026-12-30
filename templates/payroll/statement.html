@@ -26,7 +26,7 @@
   <tbody>
   {% for r in rows %}
     <tr>
-      <td>{{ r.seamstress.full_name }}</td>
+      <td>{{ r.seamstress.full_name }} · №{{ r.seamstress.pk }}</td>
       <td class="num">{{ r.carry }}</td>
       <td class="num">{{ r.accrued }}</td>
       <td class="num">{{ r.bonus }}</td>

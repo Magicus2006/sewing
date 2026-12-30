@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from journal.services import ensure_period_open, item_progress, refresh_order_status
+from journal.services import audit, ensure_period_open, item_progress, refresh_order_status
 from journal.views import role_required
 from org.models import Seamstress
 from production.models import OrderItem, OrderStatus
@@ -149,7 +149,7 @@ def _pay(contract, user, data, day):
 @transaction.atomic
 def _save(order, user, data, seamstresses):
     action = data.get("action")
-    if action == "accept":
+    if action in ("accept", "cancel"):
         work = get_object_or_404(HomeworkWork.objects.select_for_update(of=("self",)), pk=data.get("work"), contract__order=order)
         if work.status != HomeworkWork.Status.PENDING:
             raise ValidationError("Сдача уже обработана.")
@@ -163,6 +163,16 @@ def _save(order, user, data, seamstresses):
         raise ValidationError("Заказ уже отгружен.")
     if action == "contract":
         return _create_contract(order, user, data, seamstresses)
+    if action == "cancel":
+        reason = data.get("reason", "").strip()
+        if not reason:
+            raise ValidationError("Укажите причину отмены сдачи.")
+        work.status = HomeworkWork.Status.CANCELLED
+        work.save(update_fields=["status"])
+        audit(user, work, "cancel", old={"status": HomeworkWork.Status.PENDING},
+              new={"status": work.status, "reason": reason[:300]})
+        refresh_order_status(order)
+        return "Сдача отменена. Количество снова доступно."
     if action == "accept":
         work.status = HomeworkWork.Status.ACCEPTED
         work.confirmed_by = user

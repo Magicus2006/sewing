@@ -7,7 +7,7 @@
     <tbody>
       {% for row in rows %}
         {% if row.home_accrued or row.home_pending or row.home_paid %}
-        <tr><td>{{ row.seamstress.full_name }}</td><td>{{ row.home_accrued }}</td><td>{{ row.home_pending }}</td><td>{{ row.home_paid }}</td></tr>
+        <tr><td>{{ row.seamstress.full_name }} · №{{ row.seamstress.pk }}</td><td>{{ row.home_accrued }}</td><td>{{ row.home_pending }}</td><td>{{ row.home_paid }}</td></tr>
         {% endif %}
       {% endfor %}
     </tbody>

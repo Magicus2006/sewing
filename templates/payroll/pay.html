@@ -11,7 +11,7 @@
   <label for="seamstress">Швея</label>
   <select id="seamstress" name="seamstress" required>
     <option value="">Выберите</option>
-    {% for s in seamstresses %}<option value="{{ s.pk }}" {% if seamstress and seamstress.pk == s.pk %}selected{% endif %}>{{ s.full_name }}</option>{% endfor %}
+    {% for s in seamstresses %}<option value="{{ s.pk }}" {% if seamstress and seamstress.pk == s.pk %}selected{% endif %}>{{ s.full_name }} · №{{ s.pk }}</option>{% endfor %}
   </select>
 
   <label for="kind">Вид выплаты</label>
