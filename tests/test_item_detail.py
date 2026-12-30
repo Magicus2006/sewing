@@ -86,7 +86,7 @@ def test_items_tab_is_only_the_table(client, users, org, item):
     client.force_login(users["admin"])
     html = client.get(reverse("order_detail", args=[item.order.pk]), {"tab": "items"}).content.decode()
     table = html.split('class="t items-table"')[1].split("</table>")[0]
-    assert headers(table) == ["Изделие", "Прогресс", "Цена", "Кол-во", "Сумма"]
+    assert headers(table) == ["Изделие", "Прогресс", "Цена", "Кол-во", "Сумма", "Действие"]
     assert "Расценка" not in html and "На проверке" not in html      # таблицы техкарты (расценки, сделано, на проверке) здесь нет
     assert ": ход работ" not in html and "Таблица расценок" not in html     # разделов по каждому изделию больше нет
 
@@ -106,7 +106,7 @@ def test_items_tab_percent_for_non_admin(client, users, org, item):
     client.force_login(users["chief"])
     html = client.get(reverse("order_detail", args=[item.order.pk]), {"tab": "items"}).content.decode()
     assert headers(html.split('class="t items-table"')[1].split("</table>")[0]) == ["Изделие", "Прогресс", "Кол-во"]
-    assert "100%" in html and "37000" not in digits(html)
+    assert "100%" in html and not re.search(r"\b370(?:00)?\b", html)
 
 
 # ---------------------------------------------------------------- страница изделия

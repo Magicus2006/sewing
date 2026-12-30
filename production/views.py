@@ -13,9 +13,8 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
-from journal.models import EntryStatus, WorkEntry
-from journal.scope import manageable_entries
-from journal.services import bottlenecks, item_bottleneck, item_percent, item_progress, order_percent
+from journal.models import WorkEntry
+from journal.services import bottlenecks, item_bottleneck, item_percent, item_progress, order_percent, pending_count, quantities_by_operation
 from journal.views import role_required, staff_required
 
 from . import importer, itemform, ratesheet
@@ -73,33 +72,13 @@ def order_list(request):
 
     # Собираем выработку одним запросом для всех изделий списка, а не отдельно для каждой строки.
     item_ids = [item.pk for order in orders for item in order.items.all()]
-    totals_by_operation = {}
-    if item_ids:
-        rows = (
-            WorkEntry.objects.filter(item_operation__item_id__in=item_ids)
-            .exclude(status=EntryStatus.CANCELLED)
-            .values("item_operation_id", "status")
-            .annotate(total=Sum("qty"))
-        )
-        for row in rows:
-            totals_by_operation.setdefault(row["item_operation_id"], {})[row["status"]] = row["total"] or 0
+    totals_by_operation = quantities_by_operation(item_ids)
 
     today = timezone.localdate()
     for order in orders:
         pairs = []
         for item in order.items.all():
-            progress = []
-            for op in item.operations.all():
-                totals = totals_by_operation.get(op.pk, {})
-                confirmed = totals.get(EntryStatus.CONFIRMED, 0)
-                pending = totals.get(EntryStatus.PENDING, 0)
-                progress.append({
-                    "op": op,
-                    "confirmed": confirmed,
-                    "pending": pending,
-                    "remaining": item.qty - confirmed - pending,
-                    "percent": min(100, round(confirmed * 100 / item.qty)) if item.qty else 0,
-                })
+            progress = item_progress(item, totals_by_operation)
             pairs.append((item, progress))
         order.progress_percent = order_percent(pairs)
         order.items_count = len(pairs)
@@ -152,16 +131,16 @@ def order_detail(request, pk):
         messages.success(request, "Заказ сохранён.")
         return redirect(here)
     show_prices = user.role == "admin"
-    item_list = list(order.items.all())
-    pairs = [(i, item_progress(i)) for i in item_list]
+    item_list = list(order.items.prefetch_related("operations"))
+    totals = quantities_by_operation([item.pk for item in item_list])
+    pairs = [(i, item_progress(i, totals)) for i in item_list]
     context = {
         "order": order, "tab": tab, "can_edit": can_edit, "show_prices": show_prices,
         "statuses": OrderStatus.choices, "items_count": len(item_list),
         # сводка в шапке: общий процент, срок, записи на подтверждение
         "overall_percent": order_percent(pairs),
         "deadline": deadline_info(order.due_date, order.status, timezone.localdate()),
-        "pending_count": manageable_entries(user).filter(
-            status=EntryStatus.PENDING, item_operation__item__order=order).count(),
+        "pending_count": pending_count(user, order),
         "can_add_entry": order.status in (OrderStatus.NEW, OrderStatus.IN_PROGRESS),
         "return_url": request.get_full_path(),
     }
@@ -212,7 +191,7 @@ def item_detail(request, order_pk, item_pk):
         "confirmed": sum(p["confirmed"] for p in progress),
         "pending": sum(p["pending"] for p in progress),
         "remaining": sum(max(0, p["remaining"]) for p in progress),
-        "completed_operations": sum(1 for p in progress if p["remaining"] <= 0),
+        "completed_operations": sum(1 for p in progress if p["confirmed"] >= item.qty and not p["pending"]),
         "operations_count": len(progress),
     }
     next_operation = active_operations[0] if active_operations else None
@@ -396,7 +375,7 @@ def item_ops_source(request):
 @admin_required
 def techcard_list(request):
     items = []
-    for t in ProductTemplate.objects.all():
+    for t in ProductTemplate.objects.prefetch_related("operations"):
         totals = template_totals(t)
         items.append({"template": t, "totals": {**totals, "time": format_hms(totals["seconds"])}})
     return render(request, "production/techcard_list.html", {"items": items})

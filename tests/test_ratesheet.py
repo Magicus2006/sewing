@@ -160,3 +160,11 @@ def test_all_fixed_techcard_is_not_blank_and_has_total(admin_client, db):
     TemplateOperation.objects.create(template=t, seq=2, name="Б", mode="fixed", fixed_rate=D("7.50"), sample_qty=1)
     html = admin_client.get(reverse("techcard_ratesheet", args=[t.pk])).content.decode()
     assert 'class="blank"' not in html and "12,50 ₽" in html
+
+
+def test_sheet_title_with_slash_preserves_display_name(techcard70937):
+    techcard70937.name = "Блузка 1/2"
+    sheet = ratesheet.blank_sheet_for_template(techcard70937)
+    ws = load_workbook(io.BytesIO(ratesheet.to_xlsx(sheet))).active
+    assert "/" not in ws.title
+    assert ws["B1"].value == sheet.title

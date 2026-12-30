@@ -1,12 +1,14 @@
 from datetime import date
+from uuid import uuid4
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
-from journal.views import role_required
+from journal.views import _safe_next, role_required
 from org.models import Workshop
 
 from . import services as ps
@@ -77,13 +79,16 @@ def statement_export(request):
     from reports.xlsx import workbook_response
 
     month, rows, totals, workshop_name = _statement_data(request)
-    headers = ["Швея", "Перенос", "Начислено", "Премии", "Аванс", "Зарплата выплачена", "К выплате", "Ждёт подтверждения"]
-    data = [[r["seamstress"].full_name, r["carry"], r["accrued"], r["bonus"], r["advance"], r["salary"], r["remaining"], r["pending"]] for r in rows]
+    headers = ["Швея", "Перенос", "Начислено", "Премии", "Аванс", "Зарплата выплачена", "К выплате", "Ждёт подтверждения",
+               "На дому, принято", "На дому, ожидает", "На дому, выплачено"]
+    data = [[r["seamstress"].full_name, r["carry"], r["accrued"], r["bonus"], r["advance"], r["salary"], r["remaining"], r["pending"],
+             r["home_accrued"], r["home_pending"], r["home_paid"]] for r in rows]
     t = totals
     return workbook_response(
         f"vedomost-{month:%Y-%m}", f"Ведомость {month:%m.%Y}", headers, data,
-        ["Итого", t["carry"], t["accrued"], t["bonus"], t["advance"], t["salary"], t["remaining"], t["pending"]],
-        money_columns=range(1, 8), subtitle=workshop_name,
+        ["Итого", t["carry"], t["accrued"], t["bonus"], t["advance"], t["salary"], t["remaining"], t["pending"],
+         t["home_accrued"], t["home_pending"], t["home_paid"]],
+        money_columns=range(1, 11), subtitle=workshop_name,
     )
 
 
@@ -158,7 +163,7 @@ def pay(request):
                 raise ValidationError("Неверная дата выплаты.")
             payout = ps.create_payout(
                 user, seamstress, kind, form["amount"], form["method"], pay_date, month,
-                workshop_id=requested_ws, comment=form["comment"], force=request.POST.get("force") == "1",
+                workshop_id=requested_ws, request_id=source.get("request_id"), comment=form["comment"], force=request.POST.get("force") == "1",
             )
         except ps.OverpayError as exc:
             overpay, error = exc, str(exc.messages[0])
@@ -183,6 +188,7 @@ def pay(request):
             "workshops": Workshop.objects.filter(is_active=True) if user.role == "admin" else [],
             "workshop_id": requested_ws,
             "form": form,
+            "request_id": uuid4(),
             "error": error,
             "overpay": overpay,
             "hint": hint,
@@ -211,11 +217,13 @@ def payouts(request):
     kind = request.GET.get("kind", "")
     if kind in PayoutKind.values:
         qs = qs.filter(kind=kind)
+    page = Paginator(qs, 100).get_page(request.GET.get("page"))
     return render(
         request,
         "payroll/payouts.html",
         {
-            "payouts": qs[:300],
+            "payouts": page,
+            "page": page,
             "month": month,
             "months": ps.recent_months(timezone.localdate()),
             "seamstresses": payroll_seamstresses_active(user),
@@ -234,7 +242,7 @@ def payout_cancel(request, pk):
         messages.success(request, "Выплата отменена.")
     except (ValidationError, PermissionDenied) as exc:
         messages.error(request, _err(exc))
-    return redirect(request.POST.get("next") or "payroll_payouts")
+    return redirect(_safe_next(request, request.POST.get("next")) or "payroll_payouts")
 
 
 # ---------------------------------------------------------------- мои деньги (швея)
@@ -248,7 +256,9 @@ def my_money(request):
     data = ps.ledger([sid]).get(sid, {})
     current = ps.balance(data, month)
     pending = ps.pending_amounts([sid], month).get(sid, ps.ZERO)
-    month_keys = sorted(set(data) | {ps.month_start(today)}, reverse=True)
+    homework = ps.homework_months([sid])
+    month_keys = sorted(set(data) | {m for _, m in homework} | {ps.month_start(today), month}, reverse=True)
+    current.update(homework[sid, month])
     history = [{"month": m, **ps.balance(data, m)} for m in month_keys]
     payouts_list = Payout.objects.filter(seamstress_id=sid, period__start_date=month, is_cancelled=False).order_by("-pay_date", "-id")
     return render(

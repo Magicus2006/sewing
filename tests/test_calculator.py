@@ -102,3 +102,12 @@ def test_page_manual_percent_invalid(admin_client, bad):
 def test_page_without_manual_percent_hides_box(admin_client):
     html = admin_client.get(reverse("shop_calculator")).content.decode()
     assert "hidden" in html.split('id="custom-box"')[1].split(">")[0] and 'id="custom-toggle"' in html
+
+
+def test_half_cent_tax_matches_techcard():
+    from production.calc import OpInput, calculate
+
+    price = D("200.10")
+    result = estimate(price, 5, 15, 60)
+    assert result.shop_fund == calculate(price, 5, 15, 60, [OpInput(10, 1)]).shop_fund == D("105.06")
+    assert result.tax + result.cutting_cost + result.unit_price == price

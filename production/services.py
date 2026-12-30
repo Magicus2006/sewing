@@ -1,5 +1,7 @@
 from django.db import transaction
 
+from journal.services import refresh_order_status
+
 from .calc import Calculation, OpInput, calculate
 from .models import ItemOperation, OrderItem
 
@@ -13,7 +15,7 @@ def calculation_for_item(item):
             fixed_rate=op.fixed_rate,
             name=op.name,
         )
-        for op in item.operations.order_by("seq")
+        for op in item.operations.all()
     ]
     return calculate(item.customer_price, item.tax_pct, item.cutting_cost, item.shop_pct, ops)
 
@@ -68,6 +70,7 @@ def add_item_from_template(order, template, qty, customer_price, tax_pct=0, cutt
     )
     copy_template_operations(item)
     recalculate_item(item)
+    refresh_order_status(order)
     return item
 
 
@@ -111,6 +114,7 @@ def create_item(order, *, name, number, qty, customer_price, tax_pct, cutting_co
     from .history import record_revision
 
     record_revision(item, user, "Создано вместе с изделием")
+    refresh_order_status(order)
     client = order.client
     parts = split_number(item.number)
     if not client.prefix and parts and not prefix_taken(parts[0], exclude_client_id=client.pk):

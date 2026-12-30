@@ -136,13 +136,13 @@ def test_order_pages_by_role(client, users, org, item):
     login(client, users["master"])
     url = reverse("item_detail", args=[item.order.pk, item.pk])   # операции и цены живут на странице изделия
     html = client.get(url).content.decode()
-    assert "Операция 1" in html and "Расчёт для цеха" not in html
+    assert "Операция 1" in html and "Расчёт стоимости для цеха" not in html
     assert client.post(reverse("order_detail", args=[item.order.pk]), {"status": "done"}).status_code == 403
     login(client, users["admin"])
-    assert "Расчёт для цеха" in client.get(url).content.decode()
+    assert "Расчёт стоимости для цеха" in client.get(url).content.decode()
     login(client, users["chief"])
     html = client.get(url).content.decode()
-    assert "Расчёт для цеха" not in html
+    assert "Расчёт стоимости для цеха" not in html
     # количество в заказе не правится (его меняют на странице изделия), статус и срок правятся
     client.post(reverse("order_detail", args=[item.order.pk]), {"status": "in_progress", "due_date": "2026-12-01", f"qty_{item.pk}": "20"})
     item.refresh_from_db(); item.order.refresh_from_db()
@@ -215,3 +215,50 @@ def test_my_work_earnings_zero_without_entries(client, users, org, item):
     login(client, users["seamstress"])
     resp = client.get(reverse("my_work"))
     assert resp.context["earned_confirmed"] == 0 and resp.context["earned_pending"] == 0
+
+
+def test_same_name_requires_explicit_card(client, users, org):
+    from org.models import Seamstress
+
+    client.force_login(users["admin"])
+    other = Seamstress.objects.create(full_name=org["anna"].full_name)
+    url = reverse("quick_create_work_reference", args=["seamstress"])
+    response = client.post(url, {"brigade": org["b1"].pk, "name": other.full_name})
+    assert response.status_code == 409 and "карточку" in response.json()["error"]
+    assert not other.memberships.exists()
+
+
+def test_pending_is_not_displayed_as_completed(client, users, item, org):
+    for op in item.operations.all():
+        services.create_entry(users["seamstress"], org["anna"], org["b1"], op, item.qty)
+    client.force_login(users["master"])
+    response = client.get(reverse("item_detail", args=[item.order_id, item.pk]))
+    assert response.context["progress_summary"]["completed_operations"] == 0
+    assert "Ожидает подтверждения" in response.content.decode()
+    assert "Все операции по изделию закрыты" not in response.content.decode()
+
+
+def test_item_work_queries_are_batched(client, users, item, django_assert_max_num_queries):
+    from production.models import ItemOperation
+
+    client.force_login(users["admin"])
+    ItemOperation.objects.bulk_create([ItemOperation(item=item, seq=i, name=f"Операция {i}") for i in range(3, 101)])
+    with django_assert_max_num_queries(14):
+        response = client.get(reverse("item_work", args=[item.order_id, item.pk]))
+        assert len(response.context["rows"]) == 100
+
+
+def test_journal_pagination_preserves_filters(client, users, org, item):
+    from django.utils import timezone
+
+    client.force_login(users["admin"])
+    op = item.operations.first()
+    WorkEntry.objects.bulk_create([
+        WorkEntry(entry_date=timezone.localdate(), seamstress=org["anna"], brigade=org["b1"], item_operation=op,
+                  qty=1, rate_snapshot=1, amount=1, created_by=users["admin"], status=EntryStatus.CONFIRMED)
+        for _ in range(301)
+    ])
+    response = client.get(reverse("journal_list"), {"status": "confirmed", "page": 4})
+    assert len(response.context["entries"]) == 1
+    assert response.context["sum_confirmed"] == 301
+    assert "status=confirmed&amp;page=3" in response.content.decode()

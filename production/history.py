@@ -8,7 +8,9 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import F
 
-from .models import ItemOperation, TechCardRevision
+from journal.services import refresh_order_status
+
+from .models import ItemOperation, Order, TechCardRevision
 
 SEQ_SHIFT = 10000   # временный сдвиг номеров: «один номер на изделие» проверяется базой при каждой записи
 
@@ -137,6 +139,8 @@ def apply_operations(item, rows, user=None, note=""):
     """
     from .services import recalculate_item
 
+    Order.objects.select_for_update().get(pk=item.order_id)
+    item.refresh_from_db()
     ensure_baseline(item, user)
     existing = {op.pk: op for op in item.operations.all()}
     used, plan = set(), []
@@ -149,6 +153,8 @@ def apply_operations(item, rows, user=None, note=""):
             plan.append((None, row))
     doomed = [op for pk, op in existing.items() if pk not in used]
     for op in doomed:
+        if op.homework_contract_rows.exists():
+            raise EditError(f"Операцию «{op.name}» нельзя удалить: она входит в договорённость с надомницей.")
         done = op.entries.count()
         if done:
             raise EditError(
@@ -169,6 +175,7 @@ def apply_operations(item, rows, user=None, note=""):
                 setattr(op, key, value)
             op.save()
     recalculate_item(item)
+    refresh_order_status(item.order)
     return record_revision(item, user, note)
 
 
@@ -182,6 +189,10 @@ def update_price_qty(item, price, qty, user=None):
     """
     from .services import recalculate_item
 
+    Order.objects.select_for_update().get(pk=item.order_id)
+    item.refresh_from_db()
+    if user and user.is_chief:
+        price = item.customer_price
     price_changed, qty_changed = price != item.customer_price, qty != item.qty
     if not (price_changed or qty_changed):
         return None
@@ -195,6 +206,8 @@ def update_price_qty(item, price, qty, user=None):
     item.save(update_fields=["customer_price", "qty"])
     if price_changed:
         recalculate_item(item)
+    if qty_changed:
+        refresh_order_status(item.order)
     note = ", ".join(parts)
     return record_revision(item, user, note[:1].upper() + note[1:])
 

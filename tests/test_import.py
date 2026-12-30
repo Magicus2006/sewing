@@ -192,3 +192,8 @@ def test_import_existing_code_requires_replace(admin_client):
     assert resp.status_code == 200 and "уже есть" in resp.content.decode()
     resp = admin_client.post(reverse("import_preview"), {"code": "70937", "name": "Блузка", "replace": "1"})
     assert resp.status_code == 302
+
+
+def test_fractional_sample_quantity_is_rejected():
+    with pytest.raises(importer.ImportFailure, match="целым"):
+        importer.parse_workbook(build_sheet(ops=[(270, 1.5, "1.80")]))

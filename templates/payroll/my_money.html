@@ -24,6 +24,12 @@
 </table>
 <p class="muted">В «Начислено» входит только подтверждённая выработка. Если сумма к выплате отрицательная, аванс был больше начисленного, и остаток вычтется из следующего месяца.</p>
 
+{% if current.home_accrued or current.home_pending or current.home_paid %}
+<h2>Работа на дому за месяц</h2>
+<p>Принято на {{ current.home_accrued }} ₽ · на проверке {{ current.home_pending }} ₽ · выплачено {{ current.home_paid }} ₽.</p>
+<p class="muted">Расчёты по заказам ведутся отдельно от зарплаты цеха.</p>
+{% endif %}
+
 <h2>Выплаты за {{ month|date:"F Y" }}</h2>
 <ul class="rows">
   {% for p in payouts %}

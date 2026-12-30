@@ -46,6 +46,7 @@
     <div class="item-work-stat"><span>Подтверждено</span><strong>{{ progress_summary.confirmed }} <small>по операциям</small></strong></div>
     <div class="item-work-stat {% if progress_summary.pending %}item-work-stat-pending{% endif %}"><span>На проверке</span><strong>{{ progress_summary.pending }} <small>по операциям</small></strong></div>
     <div class="item-work-stat"><span>Осталось</span><strong>{{ progress_summary.remaining }} <small>по операциям</small></strong></div>
+    <div class="item-work-stat"><span>Сумма расценок</span><strong>{{ rates_total|floatformat:"2g" }} ₽</strong></div>
     {% if show_prices %}<div class="item-work-stat item-work-stat-price"><span>Цена заказчика</span><strong>{{ item.customer_price|floatformat:"2g" }} ₽</strong></div>{% endif %}
   </div>
   {% if bottleneck %}
@@ -54,7 +55,9 @@
     <div><strong>Больше всего работы осталось на операции</strong><span>«{{ bottleneck.op.name }}» — {{ bottleneck.remaining }} шт.</span></div>
   </div>
   {% else %}
-  {% if progress %}<div class="item-work-complete">Все операции по изделию закрыты.</div>{% endif %}
+  {% if progress_summary.pending %}
+  <p class="notice">Вся выработка внесена. Ожидает подтверждения.</p>
+  {% elif progress %}<div class="item-work-complete">Все операции по изделию закрыты.</div>{% endif %}
   {% endif %}
 </section>
 
@@ -106,6 +109,7 @@
   <div class="item-tech-heading">
     <div><span class="workspace-kicker">Производство</span><h2>Тех. карта и операции</h2><p>{{ progress|length }} операций · {{ item.qty }} изделий</p></div>
     <div class="item-tech-tools">
+      {% if can_add_entry and next_operation %}<a class="btn small" href="{% url 'journal_add' %}?item={{ item.pk }}&amp;next={{ return_url|urlencode }}">Внести выработку</a>{% endif %}
       <span class="view-switch" role="group" aria-label="Вид техкарты">
         <button type="button" data-set-view="overview" aria-pressed="false">Кратко</button>
         <button type="button" data-set-view="full" aria-pressed="true">Подробно</button>
@@ -127,7 +131,7 @@
   {% if progress %}
   <div class="op-cards">
     {% for p in progress %}
-    <article class="op-card {% if p.remaining <= 0 %}op-done{% elif p.pending %}op-pending{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} op-hot{% endif %}">
+    <article class="op-card {% if p.pending %}op-pending{% elif p.remaining <= 0 %}op-done{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} op-hot{% endif %}">
       <div class="op-card-top">
         <span class="op-seq">{{ p.op.seq }}</span>
         <span class="op-name">{{ p.op.name }}</span>
@@ -141,7 +145,7 @@
         <span class="op-stat"><b>{{ p.remaining }}</b> осталось</span>
       </div>
       <div class="item-op-footer">
-        <span>{% if p.remaining <= 0 %}Операция закрыта{% elif p.pending %}Ожидает подтверждения{% else %}В работе{% endif %}</span>
+        <span>{% if p.pending %}Ожидает подтверждения{% elif p.remaining <= 0 %}Операция закрыта{% else %}В работе{% endif %}</span>
         <span class="item-op-rate">{{ p.op.rate }} ₽/шт.</span>
       </div>
     </article>
@@ -153,7 +157,7 @@
       <thead><tr><th>№</th><th>Операция</th><th class="num col-detail">Расценка</th><th class="num col-detail">Сделано</th><th class="num col-detail">На проверке</th><th class="num">Осталось</th><th></th></tr></thead>
       <tbody>
         {% for p in progress %}
-        <tr class="{% if p.remaining <= 0 %}row-done{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} row-hot{% endif %}">
+        <tr class="{% if p.remaining <= 0 and not p.pending %}row-done{% endif %}{% if bottleneck and p.op.pk == bottleneck.op.pk %} row-hot{% endif %}">
           <td>{{ p.op.seq }}</td>
           <td><strong>{{ p.op.name }}</strong><span class="bar"><i style="width: {{ p.percent }}%"></i></span></td>
           <td class="num nowrap col-detail">{{ p.op.rate }} ₽</td>

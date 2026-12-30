@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from functools import wraps
@@ -5,6 +6,8 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Sum
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -163,10 +166,10 @@ def journal_list(request):
         r["status"]: r["total"] or Decimal("0")
         for r in qs.values("status").annotate(total=Sum("amount"))
     }
-    entries = list(qs[:300])
+    entries = Paginator(qs, 100).get_page(request.GET.get("page"))
     context = {
         "entries": entries,
-        "truncated": qs.count() > 300,
+        "page": entries,
         "date_from": date_from,
         "date_to": date_to,
         "status": status,
@@ -228,7 +231,8 @@ def journal_add(request):
         chosen = next((o for o in shown if str(o.pk) == scope["op"]), None)
         if chosen:
             preselect = str(chosen.pk)
-            scope["item"] = str(chosen.item_id)
+            if not scope["item"] and not scope["order"]:
+                scope["item"] = str(chosen.item_id)
     if scope["item"]:
         shown = [o for o in shown if str(o.item_id) == scope["item"]]
         if shown:
@@ -239,7 +243,7 @@ def journal_add(request):
             scope_note = f"заказ «{shown[0].item.order.title}»"
     groups = {}
     for op in shown:
-        groups.setdefault(f"{op.item.order.title} — {op.item.name}", []).append(op)
+        groups.setdefault(f"№{op.item.order_id} {op.item.order.title} — {op.item.number or ''} {op.item.name}", []).append(op)
 
     form = {"seamstress": "", "brigade": "", "op": preselect, "date": timezone.localdate().isoformat(), "qty": ""}
     error = None
@@ -251,7 +255,7 @@ def journal_add(request):
         try:
             seamstress = next((s for s in seamstresses if str(s.pk) == form["seamstress"]), None)
             brigade = next((b for b in brigades if str(b.pk) == form["brigade"]), None)
-            op = next((o for o in ops if str(o.pk) == form["op"]), None)
+            op = next((o for o in shown if str(o.pk) == form["op"]), None)
             if not (seamstress and brigade and op):
                 raise ValidationError("Выберите швею, бригаду и операцию.")
             entry = services.create_entry(
@@ -277,6 +281,7 @@ def journal_add(request):
 
 @staff_required
 @require_http_methods(["POST"])
+@transaction.atomic
 def quick_create_work_reference(request, kind):
     """Создание бригады или швеи прямо из формы добавления выработки."""
     user = request.user
@@ -309,10 +314,14 @@ def quick_create_work_reference(request, kind):
         brigade = visible_brigades(user).filter(pk=brigade_id, is_active=True).first()
         if brigade is None:
             return JsonResponse({"error": "Сначала выберите бригаду."}, status=400)
-        seamstress, created = Seamstress.objects.get_or_create(
-            full_name=name, defaults={"is_active": True}
-        )
-        if not seamstress.is_active:
+        matches = list(visible_seamstresses(user).filter(full_name=name)[:2])
+        if len(matches) > 1:
+            return JsonResponse({"error": "Несколько швей с таким ФИО. Выберите карточку по номеру или уточните ФИО."}, status=409)
+        seamstress = matches[0] if matches else None
+        created = seamstress is None
+        if created:
+            seamstress = Seamstress.objects.create(full_name=name)
+        elif not seamstress.is_active:
             return JsonResponse({"error": "Эта швея неактивна."}, status=400)
         membership, _ = SeamstressBrigade.objects.get_or_create(
             seamstress=seamstress, brigade=brigade, defaults={"is_active": True}
@@ -329,13 +338,19 @@ def quick_create_work_reference(request, kind):
 @require_http_methods(["GET", "POST"])
 def pending_list(request):
     user = request.user
+    entries = manageable_entries(user).filter(status=EntryStatus.PENDING)
+    homework = services.pending_homework(user).select_related("contract__order", "contract__seamstress", "contract__item")
+    order_id = request.GET.get("order", "")
+    if order_id.isdigit():
+        homework = homework.filter(contract__order_id=order_id)
+        entries = entries.filter(item_operation__item__order_id=order_id)
     if request.method == "POST":
         ids = [int(i) for i in request.POST.getlist("ids") if i.isdigit()]
-        count = services.confirm_entries(user, ids)
+        count = services.confirm_entries(user, entries.filter(pk__in=ids).values_list("pk", flat=True))
         messages.success(request, f"Подтверждено записей: {count}.")
-        return redirect("pending_list")
-    entries = manageable_entries(user).filter(status=EntryStatus.PENDING).order_by("seamstress__full_name", "entry_date", "id")
-    return render(request, "journal/pending.html", {"entries": entries})
+        return redirect(request.get_full_path())
+    entries = entries.order_by("seamstress__full_name", "entry_date", "id")
+    return render(request, "journal/pending.html", {"entries": entries, "homework": homework})
 
 
 @login_required
@@ -412,18 +427,18 @@ def item_work(request, order_pk, item_pk):
 
     rows = []
     pending_total = confirmed_total = 0
-    for op in item.operations.order_by("seq"):
-        scoped_entries = manageable_entries(request.user).filter(item_operation=op).exclude(status=EntryStatus.CANCELLED)
-        by_status = {
-            r["status"]: r["total"] or 0
-            for r in scoped_entries.values("status").annotate(total=Sum("qty"))
-        }
-        pending = by_status.get(EntryStatus.PENDING, 0)
-        confirmed = by_status.get(EntryStatus.CONFIRMED, 0)
-        pending_entries = list(
-            scoped_entries.filter(status=EntryStatus.PENDING)
-            .select_related("seamstress", "brigade").order_by("entry_date", "id")
-        )
+    entries = manageable_entries(request.user).filter(item_operation__item=item)
+    confirmed_by_op = dict(
+        entries.filter(status=EntryStatus.CONFIRMED).values("item_operation_id")
+        .annotate(total=Sum("qty")).values_list("item_operation_id", "total")
+    )
+    pending_by_op = defaultdict(list)
+    for entry in entries.filter(status=EntryStatus.PENDING).order_by("entry_date", "id"):
+        pending_by_op[entry.item_operation_id].append(entry)
+    for op in item.operations.all():
+        pending_entries = pending_by_op[op.pk]
+        pending = sum(e.qty for e in pending_entries)
+        confirmed = confirmed_by_op.get(op.pk, 0)
         pending_total += pending
         confirmed_total += confirmed
         rows.append({

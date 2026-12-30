@@ -327,10 +327,10 @@ def test_item_page_links(client, users, item):
     url = reverse("item_detail", args=[item.order_id, item.pk])
     client.force_login(users["admin"])
     html = client.get(url).content.decode()
-    assert edit_url(item) in html and "История (1)" in html
+    assert edit_url(item) in html and history_url(item) in html and "История · 1" in html
     client.force_login(users["chief"])
     html = client.get(url).content.decode()
-    assert edit_url(item) not in html and "История (1)" in html
+    assert edit_url(item) not in html and history_url(item) in html and "История · 1" in html
 
 
 # ---------------------------------------------------------------- страница истории
@@ -367,7 +367,7 @@ def test_history_hides_prices_and_restore_from_non_admin(client, users, item):
     apply_operations(item, rows(item, {1: {"name": "Новое"}}), users["admin"])
     client.force_login(users["chief"])
     html = client.get(history_url(item)).content.decode()
-    assert "Вернуть эту версию" not in html and "37000" not in re.sub(r"\D", "", html)
+    assert "Вернуть эту версию" not in html and not re.search(r"\b370(?:00)?\b", html)
 
 
 def test_history_get_does_not_create_versions(admin_client, order, users):

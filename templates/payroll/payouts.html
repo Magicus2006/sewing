@@ -12,7 +12,7 @@
     </select></div>
   <div><label for="seamstress">Швея</label>
     <select id="seamstress" name="seamstress"><option value="">Все</option>
-      {% for s in seamstresses %}<option value="{{ s.pk }}" {% if seamstress_id == s.pk %}selected{% endif %}>{{ s.full_name }}</option>{% endfor %}
+      {% for s in seamstresses %}<option value="{{ s.pk }}" {% if seamstress_id == s.pk %}selected{% endif %}>{{ s.full_name }} · №{{ s.pk }}</option>{% endfor %}
     </select></div>
   <div><label for="kind">Вид</label>
     <select id="kind" name="kind"><option value="">Все</option>
@@ -28,7 +28,7 @@
   {% for p in payouts %}
     <tr>
       <td>{{ p.pay_date|date:"d.m.Y" }}</td>
-      <td>{{ p.seamstress.full_name }}</td>
+      <td>{{ p.seamstress.full_name }} · №{{ p.seamstress_id }}</td>
       <td>{{ p.get_kind_display }}</td>
       <td>{{ p.period.start_date|date:"m.Y" }}</td>
       <td class="num">{% if p.is_cancelled %}<span class="status cancelled">{{ p.amount }} ₽</span>{% else %}{{ p.amount }} ₽{% endif %}</td>
@@ -52,4 +52,5 @@
   </tbody>
 </table>
 </div>
+{% include "_pagination.html" %}
 {% endblock %}

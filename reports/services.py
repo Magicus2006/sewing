@@ -1,11 +1,12 @@
 """Отчёты администратора: рентабельность заказов, остатки операций, зарплата за период."""
 from decimal import Decimal
 
-from django.db.models import Q, Sum
+from django.db.models import Sum
 
 from journal.models import EntryStatus, WorkEntry
-from journal.services import item_progress
-from production.calc import CalcError
+from journal.services import item_progress, quantities_by_operation
+from payroll.models import HomeworkWork
+from production.calc import CalcError, estimate
 from production.models import Order, OrderItem
 from production.services import calculation_for_item
 
@@ -19,7 +20,7 @@ def money(v):
 
 def orders_profitability(status=None, workshop_id=None):
     """По каждому заказу: выручка, налог, раскрой, фонд цеха по плану, начислено по факту, маржа до материалов."""
-    orders = Order.objects.select_related("client", "workshop").prefetch_related("items")
+    orders = Order.objects.select_related("client", "workshop").prefetch_related("items__operations")
     if status:
         orders = orders.filter(status=status)
     if workshop_id:
@@ -30,6 +31,9 @@ def orders_profitability(status=None, workshop_id=None):
         .values("item_operation__item__order_id")
         .annotate(t=Sum("amount"))
     }
+    for row in HomeworkWork.objects.filter(status=HomeworkWork.Status.ACCEPTED).values("contract__order_id").annotate(t=Sum("amount")):
+        order_id = row["contract__order_id"]
+        wages[order_id] = wages.get(order_id, ZERO) + row["t"]
     rows = []
     for order in orders:
         revenue = tax = cutting = fund = ZERO
@@ -38,9 +42,10 @@ def orders_profitability(status=None, workshop_id=None):
         for item in order.items.all():
             units += item.qty
             revenue += item.customer_price * item.qty
-            tax += item.customer_price * item.tax_pct / 100 * item.qty
             cutting += item.cutting_cost * item.qty
             try:
+                unit = estimate(item.customer_price, item.tax_pct, item.cutting_cost, item.shop_pct)
+                tax += unit.tax * item.qty
                 fund += calculation_for_item(item).shop_fund * item.qty
             except CalcError as exc:
                 problems.append(f"{item.name}: {exc}")
@@ -78,8 +83,10 @@ def remaining_operations(order_id=None, workshop_id=None, only_open=True):
     if only_open:
         items = items.filter(order__status__in=["new", "in_progress"])
     rows = []
-    for item in items.order_by("order__title", "name"):
-        for p in item_progress(item):
+    items = list(items.order_by("order__title", "name"))
+    totals = quantities_by_operation([item.pk for item in items])
+    for item in items:
+        for p in item_progress(item, totals):
             if only_open and p["remaining"] <= 0 and p["pending"] <= 0:
                 continue
             rows.append(
@@ -113,6 +120,21 @@ def wages_for_period(date_from, date_to, workshop_id=None):
             row["pieces"] += r["q"] or 0
         else:
             row["pending"] += r["t"] or ZERO
+    homework = HomeworkWork.objects.filter(work_date__range=(date_from, date_to)).exclude(status=HomeworkWork.Status.CANCELLED)
+    if workshop_id:
+        homework = homework.filter(contract__order__workshop_id=workshop_id)
+    for r in homework.values("contract__seamstress_id", "contract__seamstress__full_name", "status").annotate(
+        t=Sum("amount"), q=Sum("quantity")
+    ):
+        row = rows.setdefault(
+            r["contract__seamstress_id"],
+            {"name": r["contract__seamstress__full_name"], "confirmed": ZERO, "pending": ZERO, "pieces": 0},
+        )
+        if r["status"] == HomeworkWork.Status.ACCEPTED:
+            row["confirmed"] += r["t"]
+            row["pieces"] += r["q"]
+        else:
+            row["pending"] += r["t"]
     result = sorted(rows.values(), key=lambda r: r["name"])
     totals = {"confirmed": sum((r["confirmed"] for r in result), ZERO), "pending": sum((r["pending"] for r in result), ZERO),
               "pieces": sum(r["pieces"] for r in result)}

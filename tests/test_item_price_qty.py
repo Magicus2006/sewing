@@ -66,20 +66,20 @@ def test_item_page_has_editable_price_qty_total_for_admin(client, users, item):
     client.force_login(users["admin"])
     html = client.get(url(item)).content.decode()
     assert 'name="customer_price" value="370,00"' in html and 'name="qty" value="10"' in html and 'name="total" value="3700,00"' in html
-    assert "js/money_fields.js" in html and "Сохранить</button>" in html
+    assert "js/money_fields.js" in html and "Сохранить параметры</button>" in html
 
 
 def test_chief_sees_only_quantity_field(client, users, item):
     client.force_login(users["chief"])
     html = client.get(url(item)).content.decode()
     assert 'name="qty" value="10"' in html and 'name="customer_price"' not in html and 'name="total"' not in html
-    assert "37000" not in digits(html) and "Цена за изделие" not in html
+    assert not re.search(r"\b370(?:00)?\b", html) and "Цена за изделие" not in html
 
 
 def test_master_has_no_form_and_sees_quantity(client, users, item):
     client.force_login(users["master"])
     html = client.get(url(item)).content.decode()
-    assert 'id="params-form"' not in html and 'name="qty"' not in html and "шт. в заказе" in html and "<b>10</b>" in html
+    assert 'id="params-form"' not in html and 'name="qty"' not in html and "Количество" in html and "10 <small>шт.</small>" in html
 
 
 def test_seamstress_and_master_cannot_post(client, users, item):
@@ -173,7 +173,9 @@ def test_change_is_recorded_in_history_without_amounts(client, users, item):
     assert "450" not in rev.note and rev.snapshot["params"]["customer_price"] == "450.00" and rev.snapshot["params"]["qty"] == 20
     client.force_login(users["chief"])                                                              # историю видят и те, кому цена не показывается
     html = client.get(reverse("item_techcard_history", args=[item.order_id, item.pk])).content.decode()
-    assert "Изменены параметры изделия: цена, количество" in html and "450" not in digits(html)
+    assert "Изменены параметры изделия: цена, количество" in html
+    # Склеивание всех цифр страницы иногда давало «450» из случайных символов CSRF-токена.
+    assert not re.search(r"\b450(?:00)?\b", html)
 
 
 def test_quantity_change_only_note(users, item):
@@ -220,10 +222,10 @@ def test_rates_total_shown_on_item_page(client, users, item):
     total = sum(rates(item))
     client.force_login(users["admin"])
     html = client.get(url(item)).content.decode()
-    assert "сумма расценок" in html                                                        # в сводке сверху
+    assert "Сумма расценок" in html                                                        # в сводке сверху
     footer = html.split("<tfoot>")[1].split("</tfoot>")[0]
     assert "Сумма расценок" in footer and digits(str(total)) in digits(footer)             # и итогом под таблицей
-    summary = html.split("сумма расценок")[0][-120:]
+    summary = html.split("Сумма расценок")[1].split("</div>")[0]
     assert digits(str(total)) in digits(summary)
 
 
@@ -235,7 +237,7 @@ def test_rates_total_equals_shop_fund(client, users, item):
 def test_rates_total_visible_to_all_staff_and_follows_edits(client, users, item):
     for key in ("chief", "master"):
         client.force_login(users[key])
-        assert "сумма расценок" in client.get(url(item)).content.decode()
+        assert "Сумма расценок" in client.get(url(item)).content.decode()
     post(client, users["admin"], item, customer_price="450", qty="10", total="", edited="price")
     client.force_login(users["chief"])
     html = client.get(url(item)).content.decode()
@@ -248,3 +250,39 @@ def test_item_without_operations_has_no_footer(client, users, org):
     client.force_login(users["admin"])
     html = client.get(url(it)).content.decode()
     assert "<tfoot>" not in html and "0,00 ₽" in html
+
+
+def test_qty_change_reopens_order_and_restores_remaining_report(item, users, org, client):
+    from reports.services import remaining_operations
+
+    for op in item.operations.all():
+        create_entry(users["admin"], org["anna"], org["b1"], op, item.qty)
+    item.order.refresh_from_db()
+    assert item.order.status == "done"
+    response = post(client, users["chief"], item, qty="20")
+    assert response.status_code == 302
+    item.order.refresh_from_db()
+    assert item.order.status == "in_progress"
+    rows, _ = remaining_operations(item.order_id)
+    assert [row["remaining"] for row in rows] == [10, 10, 10]
+
+
+def test_admin_order_price_edit_recalculates_and_rolls_back_on_error(client, users, item):
+    client.force_login(users["admin"])
+    url = reverse("admin:production_order_change", args=[item.order_id])
+    data = {
+        "client": item.order.client_id, "workshop": item.order.workshop_id, "title": item.order.title, "status": "new",
+        "items-TOTAL_FORMS": "1", "items-INITIAL_FORMS": "1", "items-MIN_NUM_FORMS": "0", "items-MAX_NUM_FORMS": "1000",
+        "items-0-id": item.pk, "items-0-order": item.order_id, "items-0-name": item.name, "items-0-number": item.number,
+        "items-0-qty": "10", "items-0-customer_price": "450", "items-0-tax_pct": "8",
+        "items-0-cutting_cost": "15", "items-0-shop_pct": "60",
+    }
+    assert client.post(url, data).status_code == 302
+    item.refresh_from_db()
+    assert item.customer_price == 450 and sum(rates(item)) == D("239.40")
+    assert item.revisions.count() == 2 and item.revisions.latest("number").snapshot == snapshot(item)
+    data["items-0-customer_price"] = "1"
+    response = client.post(url, data, follow=True)
+    assert "Изменения не сохранены" in response.content.decode()
+    item.refresh_from_db()
+    assert item.customer_price == 450 and item.revisions.count() == 2
